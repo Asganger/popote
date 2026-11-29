@@ -76,10 +76,61 @@ fn servir_photo<R: tauri::Runtime>(
     reponse.unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
+/// Mises à jour (release seulement): au démarrage, interroge l'endpoint
+/// GitHub Releases (`plugins.updater` de `tauri.conf.json`). Si une version
+/// plus récente est publiée, une boîte de dialogue propose de l'installer;
+/// sur « Installer », l'installateur signé est téléchargé, sa signature
+/// vérifiée avec la clé publique, puis lancé (Popote se ferme et redémarre).
+/// Hors ligne, endpoint introuvable ou signature invalide: rien ne s'affiche,
+/// l'application reste utilisable. Fil séparé: le démarrage n'attend pas.
+#[cfg(not(debug_assertions))]
+fn verifier_mise_a_jour(app: tauri::AppHandle) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    use tauri_plugin_updater::UpdaterExt;
+
+    std::thread::spawn(move || {
+        let Ok(updater) = app.updater() else {
+            return;
+        };
+        let Ok(Some(maj)) = tauri::async_runtime::block_on(updater.check()) else {
+            return;
+        };
+        let installer = app
+            .dialog()
+            .message(format!(
+                "La version {} de Popote est disponible (version installée : {}).\n\n\
+                 L'installer maintenant ? Popote se fermera puis redémarrera; \
+                 vos recettes et vos données sont conservées.",
+                maj.version, maj.current_version
+            ))
+            .title("Mise à jour disponible")
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Installer".to_owned(),
+                "Plus tard".to_owned(),
+            ))
+            .blocking_show();
+        if !installer {
+            return;
+        }
+        match tauri::async_runtime::block_on(maj.download_and_install(|_, _| {}, || {})) {
+            Ok(()) => app.restart(),
+            Err(e) => {
+                app.dialog()
+                    .message(format!("La mise à jour a échoué : {e}"))
+                    .title("Mise à jour")
+                    .kind(MessageDialogKind::Error)
+                    .blocking_show();
+            }
+        }
+    });
+}
+
 /// Lance l'application (fenêtre principale).
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(SCHEMA_PHOTOS, servir_photo);
     #[cfg(debug_assertions)]
     let builder = builder.on_page_load(ramener_au_premier_plan);
@@ -87,6 +138,8 @@ pub fn run() {
     let resultat = builder
         .setup(|app| {
             app.manage(crate::donnees::ouvrir_etat()?);
+            #[cfg(not(debug_assertions))]
+            verifier_mise_a_jour(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
