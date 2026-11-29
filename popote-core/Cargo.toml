@@ -1,0 +1,29 @@
+[package]
+name = "popote-core"
+description = "Modèles, stockage et moteurs métier de Popote (sans dépendance Tauri)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", features = ["serde"] }
+pdf-extract = "0.12.1"
+rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
+rusqlite_migration = "2.9.0"
+scraper = "0.29.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+
+[[test]]
+name = "storage_tests"
+path = "../tests/storage_tests.rs"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[[test]]
+name = "scoring_tests"
+path = "../tests/scoring_tests.rs"

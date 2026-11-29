@@ -1,0 +1,316 @@
+/* Popote — variables Nexus Core, reset et mise en page générale.
+   Seules ces variables définissent des couleurs; les composants n'utilisent
+   que var(--nc-*). */
+
+:root {
+    /* Couleurs principales Nexus Core (palette OptiMach) — thème sombre,
+       appliqué par défaut. */
+    --nc-bg-primary:     #1a1a1a;
+    --nc-bg-secondary:   #232323;
+    --nc-bg-tertiary:    #2d2d2d;
+    --nc-bg-elevated:    #363636;
+
+    --nc-text-primary:   #ffffff;
+    --nc-text-secondary: #767779;
+    --nc-text-muted:     rgba(118, 119, 121, 0.7);
+
+    --nc-accent:         #F49A18;
+    --nc-accent-hover:   #FFB340;
+    --nc-accent-subtle:  rgba(244, 154, 24, 0.12);
+
+    /* Dérivées de l'accent: texte coloré sur fond neutre, et texte posé
+       sur un aplat d'accent. Redéfinies par thème pour garder le contraste. */
+    --nc-accent-text:    #FFB340;
+    --nc-on-accent:      #1a1a1a;
+
+    --nc-success:        #4caf82;
+    --nc-warning:        #f0a832;
+    --nc-danger:         #e05c5c;
+
+    --nc-border:         rgba(255, 255, 255, 0.08);
+    --nc-border-focus:   rgba(244, 154, 24, 0.5);
+
+    --nc-radius-sm:      4px;
+    --nc-radius-md:      8px;
+    --nc-radius-lg:      12px;
+
+    --nc-font-mono:      'JetBrains Mono', 'Cascadia Code', monospace;
+    --nc-font-sans:      'Inter', 'Segoe UI', system-ui, sans-serif;
+
+    /* Transitions */
+    --nc-transition:     150ms ease;
+
+    color-scheme: dark;
+}
+
+/* Thème clair: fonds blancs et gris très clairs, texte sombre, orange
+   OptiMach conservé comme accent. L'attribut data-theme est posé sur <html>
+   par dist/theme-initial.js (avant le premier rendu) puis par dist/theme.js. */
+:root[data-theme="clair"] {
+    --nc-bg-primary:     #f4f4f4;
+    --nc-bg-secondary:   #ffffff;
+    --nc-bg-tertiary:    #ebebeb;
+    --nc-bg-elevated:    #e0e0e0;
+
+    --nc-text-primary:   #1a1a1a;
+    --nc-text-secondary: #5f6062;
+    --nc-text-muted:     rgba(95, 96, 98, 0.7);
+
+    --nc-accent:         #F49A18;
+    --nc-accent-hover:   #e08a0a;
+    --nc-accent-subtle:  rgba(244, 154, 24, 0.14);
+
+    --nc-accent-text:    #a35d00;
+    --nc-on-accent:      #1a1a1a;
+
+    --nc-success:        #2e8b5e;
+    --nc-warning:        #c77d0a;
+    --nc-danger:         #c94444;
+
+    --nc-border:         rgba(0, 0, 0, 0.1);
+    --nc-border-focus:   rgba(244, 154, 24, 0.5);
+
+    color-scheme: light;
+}
+
+/* --- Reset ---------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+}
+
+body {
+    background: var(--nc-bg-primary);
+    color: var(--nc-text-primary);
+    font-family: var(--nc-font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, ul, ol {
+    margin: 0;
+}
+
+ul, ol {
+    padding: 0;
+    list-style: none;
+}
+
+button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+img {
+    display: block;
+    max-width: 100%;
+}
+
+:focus-visible {
+    outline: 2px solid var(--nc-border-focus);
+    outline-offset: 2px;
+}
+
+::selection {
+    background: var(--nc-accent-subtle);
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--nc-bg-elevated);
+    border-radius: var(--nc-radius-md);
+    border: 2px solid var(--nc-bg-primary);
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* --- Coquille ------------------------------------------------------------- */
+
+.app {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
+}
+
+.entete {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 20px;
+    height: 56px;
+    background: var(--nc-bg-secondary);
+    border-bottom: 1px solid var(--nc-border);
+}
+
+.marque {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 0.01em;
+}
+
+.marque img {
+    width: 28px;
+    height: 28px;
+}
+
+.onglets {
+    display: flex;
+    gap: 4px;
+    height: 100%;
+}
+
+.onglet {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    border: 0;
+    background: none;
+    color: var(--nc-text-secondary);
+    font-weight: 500;
+    transition: color var(--nc-transition);
+}
+
+.onglet:hover {
+    color: var(--nc-text-primary);
+}
+
+.onglet[aria-selected="true"] {
+    color: var(--nc-text-primary);
+}
+
+.onglet[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--nc-accent);
+}
+
+.entete-droite {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--nc-text-secondary);
+    font-size: 13px;
+}
+
+.vue {
+    overflow: auto;
+    min-height: 0;
+}
+
+.page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px;
+}
+
+.page-titre {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.page-titre h1 {
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.page-titre .actions {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
+
+.a-venir {
+    display: grid;
+    place-items: center;
+    gap: 8px;
+    padding: 96px 24px;
+    text-align: center;
+    color: var(--nc-text-secondary);
+}
+
+.a-venir h2 {
+    color: var(--nc-text-primary);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.entete-droite .saisie {
+    width: auto;
+    min-width: 140px;
+    height: 30px;
+}
+
+/* --- Sélecteur de thème (en-tête) ---------------------------------------- */
+
+.selecteur-theme {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    margin-right: 8px;
+    border: 1px solid var(--nc-border);
+    border-radius: var(--nc-radius-md);
+    background: var(--nc-bg-tertiary);
+}
+
+.selecteur-theme button {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--nc-radius-sm);
+    background: none;
+    color: var(--nc-text-secondary);
+    transition: color var(--nc-transition), background var(--nc-transition);
+}
+
+.selecteur-theme button:hover {
+    color: var(--nc-text-primary);
+}
+
+.selecteur-theme button[aria-pressed="true"] {
+    background: var(--nc-bg-secondary);
+    color: var(--nc-accent-text);
+}
+
+.selecteur-theme svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}

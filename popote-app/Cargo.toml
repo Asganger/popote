@@ -1,0 +1,35 @@
+[package]
+name = "popote-app"
+description = "Application desktop Popote (Tauri v2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+popote-core = { path = "../popote-core" }
+tauri = { version = "2", features = [] }
+chrono = { version = "0.4.45", features = ["serde"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+ureq = "2"
+serde_json = "1.0.154"
+serde = { version = "1.0.229", features = ["derive"] }
+base64 = "0.23.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Data_Pdf",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+] }
