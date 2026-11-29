@@ -57,7 +57,8 @@ use crate::Result;
 pub const SCORE_BASE: f32 = 1.0;
 pub const MALUS_REPETITION_MAX: f32 = 3.0;
 pub const MALUS_REPETITION_PLATEAU_JOURS: f32 = 3.0;
-pub const MALUS_REPETITION_HALFLIFE: f32 = 10.0;
+/// Après le plateau, demi-vie de 4 jours: ~4 % du maximum à 3 semaines.
+pub const MALUS_REPETITION_HALFLIFE: f32 = 4.0;
 pub const BONUS_JOUR_LUNDI_MARDI: f32 = 0.3;
 pub const BONUS_JOUR_VENDREDI: f32 = 0.4;
 pub const SEUIL_RAPIDE_MIN: u32 = 30;
@@ -751,8 +752,10 @@ mod tests {
         };
         assert!(approx(malus(0.5), MALUS_REPETITION_MAX));
         assert!(approx(malus(3.0), MALUS_REPETITION_MAX));
-        assert!(approx(malus(13.0), MALUS_REPETITION_MAX / 2.0));
-        assert!(approx(malus(23.0), MALUS_REPETITION_MAX / 4.0));
+        assert!(approx(malus(7.0), MALUS_REPETITION_MAX / 2.0));
+        assert!(approx(malus(11.0), MALUS_REPETITION_MAX / 4.0));
+        // Quasi nul après 3 semaines (cahier des charges).
+        assert!(malus(21.0) < 0.05 * MALUS_REPETITION_MAX);
         // Jamais cuisinée: aucun malus.
         assert!(approx(
             score(&r, &contexte(), &DonneesScoring::default()).malus_repetition,

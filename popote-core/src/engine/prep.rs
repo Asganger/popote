@@ -16,8 +16,10 @@
 //! 4. Une étape sans action ou sans ingrédient reconnu devient une tâche
 //!    autonome reprenant sa description (fusionnée si elle est identique).
 //! 5. Une tâche fusionnée garde la conservation la plus courte de ses étapes.
-//!    Les tâches sont triées par `duree_conservation_h` croissante (inconnue
-//!    en dernier), puis par description; `ordre` part de 1.
+//!    Les tâches sont triées dans l'ordre d'exécution: `duree_conservation_h`
+//!    décroissante (ce qui se conserve le moins longtemps est préparé en
+//!    dernier), inconnue tout à la fin, puis par description; `ordre` part
+//!    de 1.
 
 use std::collections::{HashMap, HashSet};
 
@@ -41,7 +43,7 @@ pub struct TachePrep {
     pub description: String, // "Couper 2 kg d'oignons"
     pub recettes_concernees: Vec<Uuid>,
     pub duree_conservation_h: Option<u32>,
-    pub ordre: u32, // ordonné par conservation croissante
+    pub ordre: u32, // ordre d'exécution: conservation décroissante
 }
 
 struct Action {
@@ -201,8 +203,16 @@ pub fn construire_plan_prep(plan: &PlanSemaine, recettes: &HashMap<Uuid, Recette
             ordre: 0,
         })
         .collect();
+    // Ordre d'exécution: ce qui se conserve le plus longtemps d'abord, le
+    // plus fragile en dernier (au plus près du repas); conservation inconnue
+    // à la toute fin, par prudence.
     taches.sort_by(|a, b| {
-        let cle = |t: &TachePrep| (t.duree_conservation_h.is_none(), t.duree_conservation_h);
+        let cle = |t: &TachePrep| {
+            (
+                t.duree_conservation_h.is_none(),
+                std::cmp::Reverse(t.duree_conservation_h),
+            )
+        };
         cle(a)
             .cmp(&cle(b))
             .then_with(|| normaliser(&a.description).cmp(&normaliser(&b.description)))
@@ -471,7 +481,7 @@ mod tests {
         let p = plan(vec![slot(JourSemaine::Lundi, fixe(&r), 4)]);
         assert_eq!(
             descriptions(&prep(&p, &[&r])),
-            ["Râper 4 carottes", "Couper 4 carottes"]
+            ["Couper 4 carottes", "Râper 4 carottes"]
         );
     }
 
@@ -552,11 +562,11 @@ mod tests {
         assert_eq!(
             descriptions(&t),
             [
-                "Laver 284 g d'épinards",
-                "Préparer la vinaigrette avec l'huile"
+                "Préparer la vinaigrette avec l'huile",
+                "Laver 284 g d'épinards"
             ]
         );
-        assert_eq!(t.taches[1].recettes_concernees, vec![r.id]);
+        assert_eq!(t.taches[0].recettes_concernees, vec![r.id]);
     }
 
     #[test]
@@ -581,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn tri_par_conservation_croissante_inconnue_en_dernier() {
+    fn tri_par_conservation_decroissante_inconnue_en_dernier() {
         let r = avec(
             "Mijoté",
             vec![
@@ -602,10 +612,10 @@ mod tests {
         assert_eq!(
             descriptions(&t),
             [
-                "Faire mariner 500 g de poulet",
-                "Couper 3 carottes",
-                "Râper 50 g de parmesan",
-                "Éplucher 4 pommes de terre",
+                "Râper 50 g de parmesan",        // 120 h: en premier
+                "Couper 3 carottes",             // 72 h
+                "Faire mariner 500 g de poulet", // 24 h: en dernier
+                "Éplucher 4 pommes de terre",    // inconnue: tout à la fin
             ]
         );
         let ordres: Vec<u32> = t.taches.iter().map(|t| t.ordre).collect();

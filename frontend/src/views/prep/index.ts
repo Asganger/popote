@@ -1,10 +1,10 @@
 // Onglet Préparation: tâches de prep d'avance du plan de la semaine
 // (regroupement entre recettes et quantités sommées côté Rust).
 //
-// Les tâches arrivent triées par conservation croissante; on les présente
-// par tranche de conservation. Ce qui se conserve le moins longtemps vient
-// en tête parce que c'est ce qu'il faut faire au plus près du repas: la
-// liste se lit comme un ordre de vigilance, pas comme un ordre d'exécution.
+// Les tâches arrivent dans l'ordre d'exécution (conservation décroissante);
+// on les présente par tranche de conservation, dans ce même ordre: ce qui se
+// conserve le plus longtemps d'abord, le plus fragile en dernier, au plus
+// près du repas. Conservation inconnue à la fin.
 // Les cases « fait » sont un simple confort local (localStorage par plan).
 
 import * as api from "../../api.js";
@@ -20,9 +20,9 @@ interface Tranche {
 
 const TRANCHES: Tranche[] = [
   {
-    titre: "À faire la veille ou le jour même",
-    aide: "Se conserve 24 h ou moins.",
-    contient: (h) => h !== null && h <= 24,
+    titre: "En début de semaine",
+    aide: "Se conserve plus de 3 jours.",
+    contient: (h) => h !== null && h > 72,
   },
   {
     titre: "Jusqu'à 3 jours d'avance",
@@ -30,9 +30,9 @@ const TRANCHES: Tranche[] = [
     contient: (h) => h !== null && h > 24 && h <= 72,
   },
   {
-    titre: "En début de semaine",
-    aide: "Se conserve plus de 3 jours.",
-    contient: (h) => h !== null && h > 72,
+    titre: "À faire la veille ou le jour même",
+    aide: "Se conserve 24 h ou moins.",
+    contient: (h) => h !== null && h <= 24,
   },
   {
     titre: "Conservation non précisée",
@@ -167,7 +167,7 @@ export function monterPrep(conteneur: HTMLElement): void {
       ]),
       el("p", {
         classe: "texte-secondaire espace-bas",
-        texte: "Les tâches qui se conservent le moins longtemps sont en tête: faites-les au plus près du repas.",
+        texte: "Dans l'ordre où les faire: ce qui se conserve longtemps d'abord, le plus fragile en dernier, au plus près du repas.",
       }),
       ...TRANCHES.map((tranche) => {
         const contenu = taches.filter((t) => tranche.contient(t.duree_conservation_h));
