@@ -7,9 +7,12 @@
 //!    minuscules, sans accents, singulier basique).
 //! 3. Les quantités s'additionnent quand les unités sont compatibles: même
 //!    unité, ou unités convertibles d'une même famille (g/kg/lb/oz,
-//!    ml/cl/dl/l). Les alias courants sont reconnus (« c. à s. »,
-//!    « cuillères à soupe »…). Un total en g ou en ml d'au moins 1000 est
-//!    affiché en kg ou en l.
+//!    ml/cl/dl/l et mesures de cuisine: c. à thé = 5 ml, c. à soupe = 15 ml,
+//!    tasse = 250 ml). Les alias courants sont reconnus (« c. à s. »,
+//!    « cuillères à soupe », « tbsp »…). Une seule unité: total dans cette
+//!    unité. Mesures de cuisine seulement: total dans la plus grande mesure
+//!    utilisée qui fait au moins 1. Sinon, total en g ou en ml (kg ou l à
+//!    partir de 1000).
 //! 4. Même nom mais unités incompatibles (« 2 tasses » et « 100 g » de
 //!    farine): items séparés, marqués `fusion_suggeree`.
 //! 5. Les ingrédients universels apparaissent par défaut; l'option
@@ -218,38 +221,77 @@ const UNITES: &[(&[&str], &str, f32, &str)] = &[
     (&["cl", "centilitre", "centilitres"], "ml", 10.0, "cl"),
     (&["dl", "decilitre", "decilitres"], "ml", 100.0, "dl"),
     (&["l", "litre", "litres"], "ml", 1000.0, "l"),
+    // Mesures de cuisine, converties en ml (mesures métriques canadiennes:
+    // tasse = 250 ml; la tasse américaine, 236,6 ml, n'est pas distinguée).
     (
         &[
             "cas",
+            "cs",
             "casoupe",
             "csoupe",
+            "cuilasoupe",
             "cuillereasoupe",
             "cuilleresasoupe",
             "tbsp",
+            "tbsps",
+            "tbs",
+            "tablespoon",
+            "tablespoons",
         ],
-        "c. à soupe",
-        1.0,
+        "ml",
+        15.0,
         "c. à soupe",
     ),
     (
         &[
             "cat",
+            "ct",
             "cathe",
             "cthe",
+            "cuilathe",
             "cuillereathe",
             "cuilleresathe",
             "cac",
             "cacafe",
+            "cuilacafe",
             "cuillereacafe",
             "cuilleresacafe",
             "tsp",
+            "tsps",
+            "teaspoon",
+            "teaspoons",
         ],
-        "c. à thé",
-        1.0,
+        "ml",
+        5.0,
         "c. à thé",
     ),
-    (&["tasse", "tasses", "cup", "cups"], "tasse", 1.0, "tasse"),
+    (&["tasse", "tasses", "cup", "cups"], "ml", 250.0, "tasse"),
 ];
+
+/// Mesures de cuisine (famille `ml`), de la plus petite à la plus grande.
+const MESURES_CUISINE: &[&str] = &["c. à thé", "c. à soupe", "tasse"];
+
+/// Unité d'affichage d'un total en ml venant uniquement de mesures de
+/// cuisine: la plus grande mesure utilisée dont le total fait au moins 1,
+/// sinon la plus petite utilisée (« 1 tasse + 2 c. à soupe » → 1,12 tasse;
+/// « 1 c. à soupe + 1 c. à thé » → 1,33 c. à soupe).
+fn mesure_cuisine(total_ml: f32, affichages: &[(Option<String>, f32)]) -> Option<(f32, String)> {
+    let mut utilisees: Vec<(&str, f32)> = Vec::new();
+    for (affichage, facteur) in affichages {
+        let nom = affichage.as_deref()?;
+        let rang = MESURES_CUISINE.iter().position(|m| *m == nom)?;
+        if !utilisees.iter().any(|(n, _)| *n == nom) {
+            utilisees.push((MESURES_CUISINE[rang], *facteur));
+        }
+    }
+    utilisees.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let (nom, facteur) = utilisees
+        .iter()
+        .rev()
+        .find(|(_, f)| total_ml / f >= 1.0)
+        .or_else(|| utilisees.first())?;
+    Some((total_ml / facteur, (*nom).to_owned()))
+}
 
 pub(crate) fn analyser_unite(unite: Option<&str>) -> Unite {
     let sans_unite = Unite {
@@ -354,6 +396,12 @@ impl SommeQuantites {
                 } else if p.affichages.len() == 1 {
                     let (q, u) = promouvoir(p.total_base / premiere.1, premiere.0);
                     (Some(q), u)
+                } else if let Some((q, u)) = (p.famille == "ml")
+                    .then(|| mesure_cuisine(p.total_base, &p.affichages))
+                    .flatten()
+                {
+                    // Seulement des mesures de cuisine: on reste en cuisine.
+                    (Some(q), Some(u))
                 } else if p.famille == "g" || p.famille == "ml" {
                     // Unités mélangées mais convertibles: affichage en base.
                     let (q, u) = promouvoir(p.total_base, Some(p.famille.clone()));
@@ -443,11 +491,18 @@ mod tests {
             analyser_unite(Some(" c. à s. ")).affichage.as_deref(),
             Some("c. à soupe")
         );
-        assert_eq!(
-            analyser_unite(Some("cuillères à soupe")).famille,
-            "c. à soupe"
-        );
-        assert_eq!(analyser_unite(Some("c. à thé")).famille, "c. à thé");
+        assert_eq!(analyser_unite(Some("cuillères à soupe")).famille, "ml");
+        assert_eq!(analyser_unite(Some("cuillères à soupe")).facteur, 15.0);
+        assert_eq!(analyser_unite(Some("c. à thé")).facteur, 5.0);
+        assert_eq!(analyser_unite(Some("Tasses")).facteur, 250.0);
+        for alias in ["c.s.", "cuil. à soupe", "Tablespoons", "tbs"] {
+            let u = analyser_unite(Some(alias));
+            assert_eq!(u.affichage.as_deref(), Some("c. à soupe"), "{alias}");
+        }
+        for alias in ["c.t.", "cuil. à café", "teaspoon"] {
+            let u = analyser_unite(Some(alias));
+            assert_eq!(u.affichage.as_deref(), Some("c. à thé"), "{alias}");
+        }
         assert_eq!(analyser_unite(Some("KG")).facteur, 1000.0);
         assert_eq!(analyser_unite(Some("Litres")).famille, "ml");
         assert_eq!(analyser_unite(None).famille, "");
@@ -600,6 +655,67 @@ mod tests {
         let boeuf = item(&l, "boeuf");
         assert!(approx(boeuf.quantite_totale, 1.054));
         assert_eq!(boeuf.unite.as_deref(), Some("kg"));
+    }
+
+    fn total(unites: &[(f32, &str)]) -> (f32, Option<String>) {
+        let mut somme = SommeQuantites::default();
+        for (q, u) in unites {
+            somme.ajouter(Some(*q), Some(u), 1.0, Uuid::nil());
+        }
+        let r = somme.resultats();
+        assert_eq!(r.len(), 1, "une seule famille attendue: {r:?}");
+        (r[0].quantite.unwrap_or(0.0), r[0].unite.clone())
+    }
+
+    #[test]
+    fn mesures_de_cuisine_converties() {
+        // Une seule mesure: gardée telle quelle.
+        assert_eq!(
+            total(&[(2.0, "tasses"), (1.0, "cup")]),
+            (3.0, Some("tasse".into()))
+        );
+        // Cuisine seulement: plus grande mesure qui fait au moins 1.
+        let (q, u) = total(&[(1.0, "tasse"), (2.0, "c. à s.")]);
+        assert!(approx(q, 1.12));
+        assert_eq!(u.as_deref(), Some("tasse"));
+        let (q, u) = total(&[(1.0, "c. à soupe"), (1.0, "tsp")]);
+        assert!(approx(q, 1.333));
+        assert_eq!(u.as_deref(), Some("c. à soupe"));
+        // Total sous la plus petite unité: exprimé dans la plus petite.
+        let (q, u) = total(&[(0.25, "c. à thé"), (0.1, "c. à soupe")]);
+        assert!(approx(q, 0.55));
+        assert_eq!(u.as_deref(), Some("c. à thé"));
+        // Avec une unité métrique: en ml (l à partir de 1000).
+        assert_eq!(
+            total(&[(1.0, "tasse"), (250.0, "ml")]),
+            (500.0, Some("ml".into()))
+        );
+        assert_eq!(
+            total(&[(3.0, "tasses"), (0.5, "L")]),
+            (1.25, Some("l".into()))
+        );
+    }
+
+    #[test]
+    fn tasse_et_ml_du_meme_ingredient_fusionnent() {
+        let a = avec(
+            "A",
+            vec![ingredient("Lait", Some(1.0), Some("tasse"), false)],
+        );
+        let b = avec(
+            "B",
+            vec![ingredient("lait", Some(250.0), Some("ml"), false)],
+        );
+        let p = plan(vec![
+            slot(JourSemaine::Lundi, fixe(&a), 4),
+            slot(JourSemaine::Mardi, fixe(&b), 2), // ratio 0.5
+        ]);
+        let l = liste(&p, &[&a, &b]);
+        let lait = item(&l, "lait");
+        assert!(approx(lait.quantite_totale, 375.0));
+        assert_eq!(lait.unite.as_deref(), Some("ml"));
+        assert!(!lait.fusion_suggeree);
+        assert_eq!(l.items.len(), 1);
     }
 
     #[test]
