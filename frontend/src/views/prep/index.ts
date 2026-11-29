@@ -1,5 +1,9 @@
-// Onglet Préparation: tâches de prep d'avance du plan de la semaine
-// (regroupement entre recettes et quantités sommées côté Rust).
+// Onglet Préparation, deux sous-vues sur la semaine affichée:
+// - « En avance » (ce fichier): tâches de prep d'avance de toutes les recettes
+//   du plan (regroupement entre recettes et quantités sommées côté Rust);
+// - « Le jour même » (`jour-meme.ts`): la recette d'un jour et d'un repas
+//   choisis, avec ses ingrédients et ses étapes.
+// La sous-vue choisie est mémorisée dans localStorage (`popote.prep.vue`).
 //
 // Les tâches arrivent dans l'ordre d'exécution (conservation décroissante);
 // on les présente par tranche de conservation, dans ce même ordre: ce qui se
@@ -11,6 +15,27 @@ import * as api from "../../api.js";
 import type { DateIso, PlanPrep, PlanSemaine, TachePrep, Uuid } from "../../types.js";
 import { bouton, el, remplacer, tenter } from "../../ui.js";
 import { dateIso, lundiDe, navigationSemaine, semaineParDefaut } from "../planificateur/commun.js";
+import { creerJourMeme } from "./jour-meme.js";
+
+type SousVue = "avance" | "jour";
+
+const CLE_VUE = "popote.prep.vue";
+
+function lireSousVue(): SousVue {
+  try {
+    return window.localStorage.getItem(CLE_VUE) === "jour" ? "jour" : "avance";
+  } catch {
+    return "avance";
+  }
+}
+
+function ecrireSousVue(vue: SousVue): void {
+  try {
+    window.localStorage.setItem(CLE_VUE, vue);
+  } catch {
+    // Non conservé: sans conséquence.
+  }
+}
 
 interface Tranche {
   titre: string;
@@ -78,16 +103,39 @@ export function monterPrep(conteneur: HTMLElement): void {
   let faites = new Set<string>();
   const nomsRecettes = new Map<Uuid, string>();
   let requete = 0;
+  let sousVue: SousVue = lireSousVue();
+  const jourMeme = creerJourMeme(() => {
+    if (sousVue === "jour") rendreCorps();
+  });
 
   const barre = el("div", { classe: "barre-semaine" });
+  const choixVue = el("div", { classe: "sous-nav", attrs: { role: "tablist", "aria-label": "Vue" } });
   const corps = el("div");
   remplacer(conteneur, [
     el("div", { classe: "page page-etroite" }, [
-      el("div", { classe: "page-titre" }, [el("h1", { texte: "Préparation" })]),
+      el("div", { classe: "page-titre" }, [el("h1", { texte: "Préparation" }), choixVue]),
       barre,
       corps,
     ]),
   ]);
+
+  function rendreChoixVue(): void {
+    const onglet = (vue: SousVue, libelle: string): HTMLElement =>
+      el("button", {
+        texte: libelle,
+        attrs: { type: "button", role: "tab", "aria-selected": String(vue === sousVue) },
+        on: {
+          click: () => {
+            if (vue === sousVue) return;
+            sousVue = vue;
+            ecrireSousVue(vue);
+            rendreChoixVue();
+            rendreCorps();
+          },
+        },
+      });
+    remplacer(choixVue, [onglet("avance", "En avance"), onglet("jour", "Le jour même")]);
+  }
 
   const allerAuPlanificateur = (): void => {
     window.location.hash = "planificateur";
@@ -130,10 +178,19 @@ export function monterPrep(conteneur: HTMLElement): void {
       remplacer(corps, [
         el("div", { classe: "vide-etat" }, [
           el("strong", { texte: "Aucun plan pour cette semaine." }),
-          el("span", { texte: "La préparation d'avance se calcule à partir du plan de la semaine." }),
+          el("span", {
+            texte:
+              sousVue === "jour"
+                ? "Les repas du jour se choisissent parmi ceux du plan de la semaine."
+                : "La préparation d'avance se calcule à partir du plan de la semaine.",
+          }),
           bouton("Ouvrir le planificateur", allerAuPlanificateur, "principal"),
         ]),
       ]);
+      return;
+    }
+    if (sousVue === "jour") {
+      remplacer(corps, jourMeme.rendre(plan, semaine));
       return;
     }
     const avertissement = plan.valide
@@ -183,6 +240,7 @@ export function monterPrep(conteneur: HTMLElement): void {
 
   function rendre(): void {
     remplacer(barre, [navigationSemaine(semaine, aller)]);
+    rendreChoixVue();
     rendreCorps();
   }
 
