@@ -400,6 +400,28 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
     notifier("Plan validé: la liste d'épicerie peut être générée.", "succes");
   }
 
+  /**
+   * Vide tous les repas de la semaine (recettes, propositions, notes). Les
+   * slots du gabarit restent; les recettes ne sont pas touchées. Un plan
+   * validé est rouvert. L'historique de scoring (acceptations déjà
+   * enregistrées) n'est pas effacé.
+   */
+  async function reinitialiser(): Promise<void> {
+    if (!plan) return;
+    const ok = await confirmer(
+      "Réinitialiser la semaine ?",
+      `Tous les repas de la ${formaterSemaine(semaine).toLowerCase()} seront vidés (recettes, propositions et notes). Les recettes elles-mêmes ne sont pas supprimées.`,
+      "Réinitialiser",
+    );
+    if (!ok) return;
+    for (const slot of plan.slots) {
+      slot.contenu = { type: "Vide" };
+      slot.portions = 0;
+    }
+    plan.valide = false;
+    if (await enregistrer()) notifier("Semaine réinitialisée", "succes");
+  }
+
   async function rouvrir(): Promise<void> {
     if (!plan) return;
     plan.valide = false;
@@ -450,6 +472,12 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
         plan?.valide ? el("span", { classe: "badge succes", texte: "Validé" }) : null,
       ]),
       el("div", { classe: "barre-droite" }, [
+        plan
+          ? bouton("Réinitialiser la semaine", () => void reinitialiser(), "fantome", {
+              disabled: occupe || plan.slots.every((s) => s.contenu.type === "Vide"),
+              title: "Vider tous les repas de cette semaine",
+            })
+          : null,
         plan && !plan.valide
           ? bouton(occupe ? "Tirage…" : "Tirer les repas vides", () => void tirerVides(), "", {
               disabled: occupe || !plan.slots.some((s) => s.contenu.type === "Vide" && !referenceBatch(s)),

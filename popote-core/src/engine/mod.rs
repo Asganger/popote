@@ -6,6 +6,7 @@
 //!   SQLite directement.
 
 pub mod epicerie;
+pub mod frais;
 pub mod prep;
 pub mod scoring;
 

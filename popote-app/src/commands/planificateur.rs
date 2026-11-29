@@ -54,12 +54,31 @@ pub fn popote_tirer_recette(
     state: State<'_, AppState>,
     contexte: ContexteTirage,
 ) -> Resultat<Vec<RecetteSummary>> {
-    tirer(&state, contexte)
+    tirer(&state, contexte, Some(graine_aleatoire()))
+}
+
+/// Graine du bruit de variété: change à chaque tirage.
+fn graine_aleatoire() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    // RandomState est initialisé avec des clés aléatoires du système.
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default(),
+    );
+    h.finish()
 }
 
 /// Tirage avec les préférences du profil actif. Les vetos actifs en base
 /// s'ajoutent à ceux du contexte: le frontend n'a pas à les fournir.
-pub fn tirer(state: &AppState, mut contexte: ContexteTirage) -> Resultat<Vec<RecetteSummary>> {
+/// `graine`: bruit de variété (voir `engine::scoring`); `None` = déterministe.
+pub fn tirer(
+    state: &AppState,
+    mut contexte: ContexteTirage,
+    graine: Option<u64>,
+) -> Resultat<Vec<RecetteSummary>> {
     for veto in state.storage.list_vetos_actifs()? {
         let terme = normaliser(&veto.terme);
         if !contexte.vetos_actifs.iter().any(|t| normaliser(t) == terme) {
@@ -67,7 +86,13 @@ pub fn tirer(state: &AppState, mut contexte: ContexteTirage) -> Resultat<Vec<Rec
         }
     }
     let profil = state.profil_actif()?;
-    let candidats = tirer_recettes(&*state.storage, &contexte, &profil.prefs, Utc::now())?;
+    let candidats = tirer_recettes(
+        &*state.storage,
+        &contexte,
+        &profil.prefs,
+        Utc::now(),
+        graine,
+    )?;
     Ok(candidats.into_iter().map(|c| c.recette).collect())
 }
 
@@ -154,7 +179,7 @@ mod tests {
 
         let noms = |res: Vec<RecetteSummary>| res.into_iter().map(|r| r.nom).collect::<Vec<_>>();
         assert_eq!(
-            noms(tirer(&state, contexte()).unwrap()),
+            noms(tirer(&state, contexte(), None).unwrap()),
             ["Aaa crevettes", "Bbb poulet"]
         );
 
@@ -168,7 +193,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(
-            noms(tirer(&state, contexte()).unwrap()),
+            noms(tirer(&state, contexte(), None).unwrap()),
             ["Bbb poulet", "Aaa crevettes"]
         );
 
@@ -179,7 +204,7 @@ mod tests {
             ..contexte()
         };
         assert_eq!(
-            noms(tirer(&state, ctx).unwrap()),
+            noms(tirer(&state, ctx, None).unwrap()),
             ["Bbb poulet", "Aaa crevettes"]
         );
     }
@@ -191,7 +216,7 @@ mod tests {
         profil.prefs.poids_chevauchement = 1.0;
         state.storage.save_profil(&profil).unwrap();
         assert_eq!(state.profil_actif().unwrap().prefs.poids_chevauchement, 1.0);
-        assert!(tirer(&state, contexte()).unwrap().is_empty());
+        assert!(tirer(&state, contexte(), None).unwrap().is_empty());
     }
 
     #[test]

@@ -3,7 +3,9 @@
 //! ```text
 //! score_final = score_base (1.0)
 //!             + bonus_jour + bonus_meteo + bonus_chevauchement + bonus_fraicheur
+//!             + bonus_frigo + bonus_frais
 //!             - malus_repetition - malus_ingredient - malus_rejet - malus_veto
+//! score_tirage = score_final × (1 + bruit)      // bruit ∈ [-a, +a], voir plus bas
 //! ```
 //!
 //! # Interprétations retenues
@@ -11,7 +13,7 @@
 //! - **Historique**: un événement `Accepte` vaut « recette cuisinée à cette
 //!   date »; un événement `Refuse` alimente le malus de rejet.
 //! - **Répétition**: malus maximal si la recette a été acceptée il y a 3 jours
-//!   ou moins, puis décroissance exponentielle (demi-vie 10 jours) au-delà.
+//!   ou moins, puis décroissance exponentielle (demi-vie 4 jours) au-delà.
 //! - **Rejet**: malus maximal au moment du refus le plus récent, demi-vie
 //!   7 jours. Toutes les raisons de rejet pèsent pareil.
 //! - **Fraîcheur**: calculée depuis `created_at` (demi-vie 14 jours), pas
@@ -20,8 +22,8 @@
 //!   total, ou difficulté « facile » si les temps sont inconnus); vendredi
 //!   favorise les recettes élaborées (≥ 60 min, ou « difficile »).
 //! - **Météo**: sous 5 °C → tags `chaud`, `mijoté`, `soupe`, `comfort`;
-//!   au-dessus de 25 °C → tags `froid`, `léger`, `salade`, `frais`. Le signal pluie
-//!   n'est pas géré: `ContexteTirage` ne le transporte pas.
+//!   au-dessus de 25 °C → tags `froid`, `léger`, `salade`, `frais`; pluie
+//!   prévue → tags `comfort`, `mijoté` (cumulable avec le froid).
 //! - **Chevauchement**: nombre d'ingrédients secondaires (ni principaux, ni
 //!   universels) partagés avec les recettes déjà planifiées ×
 //!   `poids_chevauchement`, plafonné à 1.5. Un poids de 0 annule le bonus.
@@ -35,6 +37,15 @@
 //!   exclue. **Fréquence max**: les recettes « en retard » (jamais acceptées
 //!   ou acceptées il y a N jours ou plus) sont tirées en priorité; s'il n'y
 //!   en a aucune, tous les candidats restent.
+//! - **Frais** (option `ProfilPrefs::minimiser_frais`): +0.3 par aliment frais
+//!   ([`crate::engine::frais`]) partagé avec les recettes déjà planifiées,
+//!   plafonné à 0.9.
+//! - **Bruit** (variété sans historique): tant que moins de 20 repas ont été
+//!   planifiés (acceptés) dans les 30 derniers jours, le total est multiplié
+//!   par `1 + U(-0.15, +0.15)`; l'amplitude décroît linéairement de 0.15 à 0
+//!   entre 20 et 50 repas, et vaut 0 au-delà. Tirage uniforme dérivé d'une
+//!   graine et de l'id de la recette: le tirage de l'app passe une graine
+//!   aléatoire, les tests une graine fixe (ou aucune: pas de bruit).
 //! - Les recettes déjà planifiées sont exclues des candidats.
 //! - Les ingrédients sont comparés par [`cle_ingredient`] (minuscules, sans
 //!   accents, singulier basique).
@@ -46,6 +57,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::engine::charger_recettes;
+use crate::engine::frais::aliments_frais;
 use crate::models::{
     ContexteTirage, Difficulte, EvenementScoring, FiltreRecette, ProfilPrefs, Recette,
     RecetteSummary, ResultatScoring, Tag,
@@ -82,6 +94,16 @@ pub const MALUS_VETO: f32 = 10.0;
 /// recette, plafonné.
 pub const BONUS_FRIGO_PAR_INGREDIENT: f32 = 1.0;
 pub const BONUS_FRIGO_PLAFOND: f32 = 2.0;
+/// Option « minimiser les ingrédients frais orphelins »: bonus par aliment
+/// frais partagé avec la semaine planifiée, plafonné.
+pub const BONUS_FRAIS_PAR_INGREDIENT: f32 = 0.3;
+pub const BONUS_FRAIS_PLAFOND: f32 = 0.9;
+/// Bruit de variété: amplitude maximale (±15 %) tant que l'historique est
+/// court, nulle à partir de `BRUIT_SEUIL_NUL` repas sur la fenêtre.
+pub const BRUIT_AMPLITUDE_MAX: f32 = 0.15;
+pub const BRUIT_SEUIL_PLEIN: usize = 20;
+pub const BRUIT_SEUIL_NUL: usize = 50;
+pub const BRUIT_FENETRE_JOURS: f32 = 30.0;
 /// Profondeur d'historique chargée (au-delà, les malus sont négligeables).
 pub const FENETRE_HISTORIQUE_JOURS: u32 = 90;
 pub const TOP_N_DEFAUT: u32 = 3;
@@ -116,10 +138,13 @@ pub struct DetailScore {
     pub bonus_chevauchement: f32,
     pub bonus_fraicheur: f32,
     pub bonus_frigo: f32,
+    pub bonus_frais: f32,
     pub malus_repetition: f32,
     pub malus_ingredient: f32,
     pub malus_rejet: f32,
     pub malus_veto: f32,
+    /// Facteur de bruit appliqué au total (0 = aucun; 0.1 = +10 %).
+    pub bruit: f32,
     pub total: f32,
 }
 
@@ -137,7 +162,13 @@ pub struct DonneesScoring {
     dernier_rejet: HashMap<Uuid, DateTime<Utc>>,
     principaux_recents: HashSet<String>,
     secondaires_planifies: HashSet<String>,
+    frais_planifies: HashSet<String>,
     tags_normalises: HashMap<Uuid, String>,
+    /// Repas acceptés dans les `BRUIT_FENETRE_JOURS` derniers jours (ou à
+    /// venir: une acceptation est datée du repas).
+    repas_recents: usize,
+    /// Graine du bruit de variété; `None`: pas de bruit.
+    graine: Option<u64>,
 }
 
 impl DonneesScoring {
@@ -166,6 +197,11 @@ impl DonneesScoring {
             }
 
             if evt.resultat == ResultatScoring::Accepte
+                && jours_entre(evt.timestamp, maintenant) <= BRUIT_FENETRE_JOURS
+            {
+                donnees.repas_recents += 1;
+            }
+            if evt.resultat == ResultatScoring::Accepte
                 && jours_entre(evt.timestamp, maintenant) <= MALUS_INGREDIENT_FENETRE as f32
             {
                 if let Some(recette) = recettes_connues.get(&evt.recette_id) {
@@ -179,11 +215,45 @@ impl DonneesScoring {
             donnees
                 .secondaires_planifies
                 .extend(cles_secondaires(recette));
+            donnees.frais_planifies.extend(aliments_frais(recette));
         }
 
         donnees.tags_normalises = tags.iter().map(|t| (t.id, normaliser(&t.nom))).collect();
         donnees
     }
+
+    /// Active le bruit de variété avec cette graine.
+    pub fn avec_graine(mut self, graine: u64) -> Self {
+        self.graine = Some(graine);
+        self
+    }
+
+    /// Nombre de repas acceptés récents (pilote l'amplitude du bruit).
+    pub fn repas_recents(&self) -> usize {
+        self.repas_recents
+    }
+}
+
+/// Amplitude du bruit de variété selon le nombre de repas récents: 0.15
+/// sous 20, décroissance linéaire jusqu'à 0 à 50, nulle au-delà.
+pub fn amplitude_bruit(repas_recents: usize) -> f32 {
+    if repas_recents < BRUIT_SEUIL_PLEIN {
+        BRUIT_AMPLITUDE_MAX
+    } else if repas_recents >= BRUIT_SEUIL_NUL {
+        0.0
+    } else {
+        let restant = (BRUIT_SEUIL_NUL - repas_recents) as f32;
+        BRUIT_AMPLITUDE_MAX * restant / (BRUIT_SEUIL_NUL - BRUIT_SEUIL_PLEIN) as f32
+    }
+}
+
+/// Tirage uniforme dans [0, 1), reproductible pour une graine et une recette.
+fn uniforme(graine: u64, id: Uuid) -> f32 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    graine.hash(&mut h);
+    id.hash(&mut h);
+    (h.finish() >> 40) as f32 / (1u64 << 24) as f32
 }
 
 /// Vrai si `evt` est une acceptation déjà présente dans `historique`: même
@@ -282,12 +352,21 @@ pub fn scorer_recette(
         * BONUS_FRIGO_PAR_INGREDIENT)
         .min(BONUS_FRIGO_PLAFOND);
 
+    // Ingrédients frais orphelins (option du profil).
+    if prefs.minimiser_frais {
+        let partages = aliments_frais(recette)
+            .intersection(&donnees.frais_planifies)
+            .count();
+        s.bonus_frais = (partages as f32 * BONUS_FRAIS_PAR_INGREDIENT).min(BONUS_FRAIS_PLAFOND);
+    }
+
     s.total = s.base
         + s.bonus_jour
         + s.bonus_meteo
         + s.bonus_chevauchement
         + s.bonus_fraicheur
         + s.bonus_frigo
+        + s.bonus_frais
         - s.malus_repetition
         - s.malus_ingredient
         - s.malus_rejet
@@ -346,11 +425,19 @@ pub fn selectionner_candidats(
         }
     }
 
+    let amplitude = amplitude_bruit(donnees.repas_recents);
     let mut candidats: Vec<CandidatTirage> = eligibles
         .into_iter()
-        .map(|r| CandidatTirage {
-            recette: RecetteSummary::from(r),
-            score: scorer_recette(r, contexte, prefs, donnees, maintenant),
+        .map(|r| {
+            let mut score = scorer_recette(r, contexte, prefs, donnees, maintenant);
+            if let Some(graine) = donnees.graine.filter(|_| amplitude > 0.0) {
+                score.bruit = amplitude * (2.0 * uniforme(graine, r.id) - 1.0);
+                score.total *= 1.0 + score.bruit;
+            }
+            CandidatTirage {
+                recette: RecetteSummary::from(r),
+                score,
+            }
         })
         .collect();
 
@@ -375,11 +462,14 @@ pub fn selectionner_candidats(
 ///
 /// L'historique est lu relativement à l'heure système; `maintenant` doit donc
 /// être l'heure courante (il n'est paramétrable que pour la partie pure).
+/// `graine`: active le bruit de variété (l'app passe une valeur aléatoire à
+/// chaque tirage); `None` donne un classement déterministe.
 pub fn tirer_recettes(
     storage: &dyn CuisineStorage,
     contexte: &ContexteTirage,
     prefs: &ProfilPrefs,
     maintenant: DateTime<Utc>,
+    graine: Option<u64>,
 ) -> Result<Vec<CandidatTirage>> {
     let filtre = FiltreRecette {
         categories: contexte.categories_autorisees.clone(),
@@ -423,8 +513,11 @@ pub fn tirer_recettes(
         .collect();
 
     let tags = storage.list_tags()?;
-    let donnees =
+    let mut donnees =
         DonneesScoring::construire(&evenements, &recettes, &planifiees, &tags, maintenant);
+    if let Some(g) = graine {
+        donnees = donnees.avec_graine(g);
+    }
     Ok(selectionner_candidats(
         &candidates,
         contexte,
@@ -853,6 +946,131 @@ mod tests {
             score(&candidate, &contexte(), &d).malus_ingredient,
             MALUS_INGREDIENT_MAX
         ));
+    }
+
+    #[test]
+    fn bonus_frais_option_du_profil() {
+        let mut planifiee = recette("Tacos");
+        planifiee.ingredients = vec![
+            ingredient("Boeuf haché", Some(450.0), Some("g"), true),
+            ingredient("Coriandre", None, None, false),
+            ingredient("Limes", Some(2.0), None, false),
+            ingredient("Crème sure", Some(125.0), Some("ml"), false),
+            ingredient("Concombre", Some(1.0), None, false),
+            ingredient("Tomates en dés", Some(1.0), Some("boîte"), false),
+        ];
+        let mut deux = recette("Bol burrito");
+        deux.ingredients = vec![
+            ingredient("Poulet", Some(400.0), Some("g"), true),
+            ingredient("coriandre fraîche", None, None, false),
+            ingredient("Jus de lime", Some(1.0), None, false),
+            ingredient("Tomates en dés", Some(1.0), Some("boîte"), false), // conserve: ne compte pas
+        ];
+        let mut quatre = recette("Salade");
+        quatre.ingredients = vec![
+            ingredient("Coriandre", None, None, false),
+            ingredient("Lime", None, None, false),
+            ingredient("Crème sure", None, None, false),
+            ingredient("Concombres", None, None, false),
+        ];
+        let d = DonneesScoring::construire(&[], &HashMap::new(), &[planifiee], &[], maintenant());
+        let bonus = |r: &Recette, actif: bool| {
+            let p = ProfilPrefs {
+                minimiser_frais: actif,
+                ..ProfilPrefs::default()
+            };
+            scorer_recette(r, &contexte(), &p, &d, maintenant()).bonus_frais
+        };
+        assert!(approx(bonus(&deux, false), 0.0));
+        assert!(approx(bonus(&deux, true), 2.0 * BONUS_FRAIS_PAR_INGREDIENT));
+        // 4 partagés × 0.3 = 1.2, plafonné à 0.9.
+        assert!(approx(bonus(&quatre, true), BONUS_FRAIS_PLAFOND));
+        let s = scorer_recette(
+            &deux,
+            &contexte(),
+            &ProfilPrefs {
+                minimiser_frais: true,
+                ..ProfilPrefs::default()
+            },
+            &d,
+            maintenant(),
+        );
+        assert!(approx(
+            s.total,
+            SCORE_BASE + s.bonus_fraicheur + s.bonus_chevauchement + s.bonus_frais
+        ));
+    }
+
+    #[test]
+    fn amplitude_du_bruit_selon_l_historique() {
+        assert!(approx(amplitude_bruit(0), 0.15));
+        assert!(approx(amplitude_bruit(19), 0.15));
+        assert!(approx(amplitude_bruit(20), 0.15));
+        assert!(approx(amplitude_bruit(35), 0.075));
+        assert!(approx(amplitude_bruit(49), 0.005));
+        assert!(approx(amplitude_bruit(50), 0.0));
+        assert!(approx(amplitude_bruit(200), 0.0));
+    }
+
+    #[test]
+    fn bruit_de_variete_sans_historique() {
+        // Dix recettes identiques: sans bruit, l'ordre est toujours le même.
+        let recettes: Vec<Recette> = (0..10).map(|i| recette(&format!("R{i}"))).collect();
+        let ctx = ContexteTirage {
+            top_n: 10,
+            ..contexte()
+        };
+        let tete = |d: &DonneesScoring| {
+            selectionner_candidats(&recettes, &ctx, &prefs(0.5), d, maintenant())
+        };
+        let sans = tete(&DonneesScoring::default());
+        assert!(sans.iter().all(|c| c.score.bruit == 0.0));
+        assert_eq!(sans[0].recette.nom, "R0");
+
+        // Avec graine: facteur dans [-15 %, +15 %], reproductible, et la tête
+        // change d'une graine à l'autre.
+        let avec = tete(&DonneesScoring::default().avec_graine(1));
+        for c in &avec {
+            assert!(c.score.bruit.abs() <= BRUIT_AMPLITUDE_MAX);
+            let base = scorer_recette(
+                recettes.iter().find(|r| r.id == c.recette.id).unwrap(),
+                &ctx,
+                &prefs(0.5),
+                &DonneesScoring::default(),
+                maintenant(),
+            )
+            .total;
+            assert!(approx(c.score.total, base * (1.0 + c.score.bruit)));
+        }
+        let ids = |v: &[CandidatTirage]| v.iter().map(|c| c.recette.id).collect::<Vec<_>>();
+        assert_eq!(
+            ids(&avec),
+            ids(&tete(&DonneesScoring::default().avec_graine(1)))
+        );
+        let tetes: HashSet<Uuid> = (0..20u64)
+            .map(|g| {
+                tete(&DonneesScoring::default().avec_graine(g))[0]
+                    .recette
+                    .id
+            })
+            .collect();
+        assert!(tetes.len() > 3, "la tête doit varier: {tetes:?}");
+    }
+
+    #[test]
+    fn bruit_absent_avec_un_historique_suffisant() {
+        let r = recette("Pâtes");
+        let evts: Vec<EvenementScoring> = (0..50)
+            .map(|i| evt(&r, (i % 30) as f32, ResultatScoring::Accepte))
+            .collect();
+        let d = donnees_evenements(&evts, &[]).avec_graine(7);
+        assert_eq!(d.repas_recents(), 50);
+        let autre = recette("Autre");
+        let c = selectionner_candidats(&[autre], &contexte(), &prefs(0.5), &d, maintenant());
+        assert_eq!(c[0].score.bruit, 0.0);
+        // Les acceptations de plus de 30 jours ne comptent pas.
+        let vieux = [evt(&r, 45.0, ResultatScoring::Accepte)];
+        assert_eq!(donnees_evenements(&vieux, &[]).repas_recents(), 0);
     }
 
     #[test]

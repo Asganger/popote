@@ -47,6 +47,10 @@ pub struct ProfilPrefs {
     /// Clé de l'API DeepL (traduction des recettes importées); absente par
     /// défaut. Stockée en clair dans la base locale, comme le reste du profil.
     pub deepl_api_key: Option<String>,
+    /// Favorise au tirage les recettes qui partagent des ingrédients frais
+    /// (légumes, fruits, herbes, laitiers frais) avec la semaine déjà
+    /// planifiée, pour éviter les restes qui se perdent. Désactivé par défaut.
+    pub minimiser_frais: bool,
 }
 
 impl Default for ProfilPrefs {
@@ -55,6 +59,7 @@ impl Default for ProfilPrefs {
         Self {
             poids_chevauchement: 0.5,
             deepl_api_key: None,
+            minimiser_frais: false,
         }
     }
 }

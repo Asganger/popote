@@ -1,5 +1,6 @@
 // Préférences du profil actif: nom, variété des tirages
-// (poids_chevauchement) et clé DeepL pour traduire les recettes importées.
+// (poids_chevauchement), ingrédients frais orphelins (minimiser_frais) et
+// clé DeepL pour traduire les recettes importées.
 
 import * as api from "./api.js";
 import type { ProfilUtilisateur } from "./types.js";
@@ -25,6 +26,9 @@ export function ouvrirPreferences(profil: ProfilUtilisateur, enregistre: (p: Pro
   };
   poids.addEventListener("input", majPoids);
   majPoids();
+
+  // Absent d'un profil enregistré avant l'option: désactivé.
+  const frais = el("input", { attrs: { type: "checkbox", checked: profil.prefs.minimiser_frais === true } });
 
   const cle = el("input", {
     classe: "saisie",
@@ -52,6 +56,13 @@ export function ouvrirPreferences(profil: ProfilUtilisateur, enregistre: (p: Pro
         el("small", {
           classe: "texte-discret",
           texte: "0 : des repas les plus variés possible. 1 : favoriser les recettes qui partagent des ingrédients (moins de gaspillage).",
+        }),
+      ]),
+      el("div", { classe: "champ espace-haut" }, [
+        el("label", { classe: "case" }, [frais, el("span", { texte: "Minimiser les ingrédients frais orphelins" })]),
+        el("small", {
+          classe: "texte-discret",
+          texte: "Au tirage, favorise les recettes qui réutilisent les légumes, fruits, herbes et produits laitiers frais déjà prévus dans la semaine (pas les conserves, surgelés ni produits secs), pour ne pas laisser de restes se perdre.",
         }),
       ]),
       el("label", { classe: "champ espace-haut" }, [
@@ -84,6 +95,7 @@ export function ouvrirPreferences(profil: ProfilUtilisateur, enregistre: (p: Pro
               ...profil.prefs,
               poids_chevauchement: Number(poids.value),
               deepl_api_key: cleSaisie === "" ? null : cleSaisie,
+              minimiser_frais: frais.checked,
             },
           };
           const ok = await tenter(async () => {

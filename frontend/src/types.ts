@@ -245,6 +245,8 @@ export interface ProfilPrefs {
   poids_chevauchement: number;
   /** Clé de l'API DeepL (traduction des recettes importées). */
   deepl_api_key: string | null;
+  /** Favorise les recettes qui partagent des ingrédients frais avec la semaine. */
+  minimiser_frais: boolean;
 }
 
 /** Recette importée (import/texte.rs), avec la langue détectée. */

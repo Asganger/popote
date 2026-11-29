@@ -99,7 +99,7 @@ fn tirage_filtre_par_categorie_et_trie() {
     s.save_recette(&recette("Brownies", CAT_DESSERT, "Chocolat"))
         .unwrap();
 
-    let res = tirer_recettes(&s, &contexte(), &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &contexte(), &ProfilPrefs::default(), Utc::now(), None).unwrap();
     // Scores égaux: tri par nom. Le dessert est filtré.
     assert_eq!(noms(&res), ["Alfredo", "Burgers"]);
     assert!(res[0].score.total > 0.9);
@@ -123,7 +123,7 @@ fn tirage_tient_compte_de_l_historique() {
     s.save_evenement_scoring(&evenement(burgers, 0, ResultatScoring::Refuse))
         .unwrap();
 
-    let res = tirer_recettes(&s, &contexte(), &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &contexte(), &ProfilPrefs::default(), Utc::now(), None).unwrap();
     assert_eq!(noms(&res), ["Chili", "Burgers", "Alfredo"]);
     let alfredo_score = res.iter().find(|c| c.recette.id == alfredo).unwrap().score;
     assert!((alfredo_score.malus_repetition - MALUS_REPETITION_MAX).abs() < 1e-3);
@@ -133,7 +133,7 @@ fn tirage_tient_compte_de_l_historique() {
         frequence_min_jours: Some(7),
         ..contexte()
     };
-    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now(), None).unwrap();
     assert_eq!(noms(&res), ["Chili", "Burgers"]);
 }
 
@@ -157,7 +157,7 @@ fn tirage_exclut_le_plan_et_penalise_l_ingredient_principal() {
         recettes_deja_planifiees: vec![tacos, supprimee],
         ..contexte()
     };
-    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now(), None).unwrap();
     assert_eq!(noms(&res), ["Pad thaï", "Burgers"]);
     assert!(res[1].score.malus_ingredient > 0.0);
 }
@@ -180,12 +180,12 @@ fn tirage_meteo_veto_et_top_n() {
         top_n: 2,
         ..contexte()
     };
-    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now(), None).unwrap();
     assert_eq!(noms(&res), ["Soupe aux pois", "Pizza"]);
     assert!(res[0].score.bonus_meteo > 0.0);
 
     let ctx = ContexteTirage { top_n: 10, ..ctx };
-    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &ctx, &ProfilPrefs::default(), Utc::now(), None).unwrap();
     assert_eq!(res[2].recette.nom, "Moules");
     assert!((res[2].score.malus_veto - MALUS_VETO).abs() < 1e-3);
 }
@@ -195,6 +195,6 @@ fn tirage_sans_candidat() {
     let s = storage();
     s.save_recette(&recette("Brownies", CAT_DESSERT, "Chocolat"))
         .unwrap();
-    let res = tirer_recettes(&s, &contexte(), &ProfilPrefs::default(), Utc::now()).unwrap();
+    let res = tirer_recettes(&s, &contexte(), &ProfilPrefs::default(), Utc::now(), None).unwrap();
     assert!(res.is_empty());
 }
