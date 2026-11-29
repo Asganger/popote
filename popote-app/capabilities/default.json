@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Fenêtre principale: API de base de Tauri. Les commandes popote_* de l'application sont autorisées par défaut.",
+  "description": "Fenêtre principale: API de base de Tauri et sélecteur de fichier natif (photo de recette). Les commandes popote_* de l'application sont autorisées par défaut. La lecture des photos passe par le protocole asset, dont la portée ($APPDATA/photos) est dans tauri.conf.json.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:allow-open"]
 }

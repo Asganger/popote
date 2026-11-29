@@ -16,6 +16,8 @@ pub const FICHIER_BASE: &str = "popote.db";
 pub const FICHIER_PROFIL_ACTIF: &str = "profil_actif.txt";
 /// Lieu des prévisions météo (JSON), absent tant qu'aucun lieu n'est choisi.
 pub const FICHIER_METEO: &str = "meteo.json";
+/// Sous-dossier des photos de recettes (`<uuid>.<ext>`).
+pub const DOSSIER_PHOTOS: &str = "photos";
 
 pub struct AppState {
     pub storage: Arc<dyn CuisineStorage>,
@@ -23,6 +25,7 @@ pub struct AppState {
     fichier_profil: Option<PathBuf>,
     lieu_meteo: Mutex<Option<LieuMeteo>>,
     fichier_meteo: Option<PathBuf>,
+    dossier_photos: Option<PathBuf>,
 }
 
 impl AppState {
@@ -41,6 +44,7 @@ impl AppState {
             .and_then(|texte| serde_json::from_str(&texte).ok());
         state.lieu_meteo = Mutex::new(lieu);
         state.fichier_meteo = Some(fichier_meteo);
+        state.dossier_photos = Some(dossier.join(DOSSIER_PHOTOS));
         Ok(state)
     }
 
@@ -68,6 +72,7 @@ impl AppState {
             fichier_profil,
             lieu_meteo: Mutex::new(None),
             fichier_meteo: None,
+            dossier_photos: None,
         })
     }
 
@@ -88,6 +93,17 @@ impl AppState {
 }
 
 impl AppState {
+    /// Dossier des photos (créé au besoin). Absent pour un état sans dossier
+    /// de données (tests en mémoire).
+    pub fn dossier_photos(&self) -> Result<&Path> {
+        let dossier = self
+            .dossier_photos
+            .as_deref()
+            .ok_or_else(|| PopotError::Validation("Dossier des photos indisponible".to_owned()))?;
+        fs::create_dir_all(dossier)?;
+        Ok(dossier)
+    }
+
     pub fn lieu_meteo(&self) -> Result<Option<LieuMeteo>> {
         Ok(self
             .lieu_meteo

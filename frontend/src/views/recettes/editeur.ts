@@ -239,6 +239,9 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
   const zoneTags = el("div", { classe: "pastilles" });
   const zoneCarnets = el("div");
   const zoneRejets = el("div");
+  const zonePhoto = el("div", { classe: "zone-photo" });
+  // Remplacée sous le même nom de fichier, une photo serait servie depuis le cache.
+  let versionPhoto = Date.now();
 
   remplacer(conteneur, [
     el("div", { classe: "page" }, [
@@ -549,6 +552,53 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
     return el("label", { classe: "case" }, [caseACocher, libelle]);
   }
 
+  // --- Photo ------------------------------------------------------------------
+  // Choisie ou supprimée, la photo est enregistrée tout de suite côté Rust:
+  // elle ne compte pas comme une modification en attente.
+  function rendrePhoto(): void {
+    if (recette.id === UUID_NUL) {
+      remplacer(zonePhoto, [
+        el("p", { classe: "texte-discret", texte: "Enregistrez la recette pour lui ajouter une photo." }),
+      ]);
+      return;
+    }
+    const url = recette.photo_path ? api.urlPhoto(recette.photo_path, versionPhoto) : null;
+    remplacer(zonePhoto, [
+      url
+        ? el("img", {
+            classe: "photo-recette",
+            attrs: { src: url, alt: `Photo de ${recette.nom}` },
+            on: { error: (e) => (e.currentTarget as HTMLElement).replaceWith(el("p", { classe: "texte-discret", texte: "Fichier de la photo introuvable." })) },
+          })
+        : null,
+      el("div", { classe: "actions" }, [
+        bouton(recette.photo_path ? "Changer de photo" : "Choisir une photo", () => void choisirPhoto(), "petit"),
+        recette.photo_path ? bouton("Supprimer", () => void supprimerPhoto(), "petit danger") : null,
+      ]),
+    ]);
+  }
+
+  async function choisirPhoto(): Promise<void> {
+    const chemin = await tenter(() => api.choisirPhoto(recette.id));
+    if (chemin === undefined) return;
+    // Annulation: même chemin. Remplacement: parfois aussi (même extension).
+    recette.photo_path = chemin;
+    versionPhoto = Date.now();
+    rendrePhoto();
+  }
+
+  async function supprimerPhoto(): Promise<void> {
+    if (!(await confirmer("Supprimer la photo ?", "Le fichier de la photo sera supprimé de Popote.", "Supprimer"))) return;
+    const fait = await tenter(async () => {
+      await api.supprimerPhoto(recette.id);
+      return true;
+    });
+    if (!fait) return;
+    recette.photo_path = null;
+    rendrePhoto();
+    notifier("Photo supprimée", "succes");
+  }
+
   function rendreRejets(): void {
     if (rejets.length === 0) {
       remplacer(zoneRejets, []);
@@ -633,6 +683,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
     ]);
 
     remplacer(cote, [
+      el("section", { classe: "panneau" }, [el("h2", { classe: "panneau-titre", texte: "Photo" }), zonePhoto]),
       el("section", { classe: "panneau" }, [
         el("h2", { classe: "panneau-titre", texte: "Appréciation" }),
         el("div", { classe: "bascules" }, [
@@ -658,6 +709,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
     rendreEtapes();
     rendreClassement();
     rendreRejets();
+    rendrePhoto();
   }
 
   // --- Actions ----------------------------------------------------------------

@@ -38,6 +38,7 @@ interface OptionsInvoke {
 interface TauriGlobal {
   core: {
     invoke<T>(commande: string, args?: Arguments | Uint8Array, options?: OptionsInvoke): Promise<T>;
+    convertFileSrc(chemin: string, protocole?: string): string;
   };
 }
 
@@ -87,6 +88,29 @@ export const saveRecette = (recette: Recette): Promise<Uuid> =>
   appeler("popote_save_recette", { recette });
 
 export const deleteRecette = (id: Uuid): Promise<void> => appeler("popote_delete_recette", { id });
+
+/**
+ * Ouvre le sélecteur natif et enregistre l'image choisie comme photo de la
+ * recette (déjà sauvegardée). Retourne le nouveau chemin, ou l'actuel
+ * (éventuellement `null`) si l'utilisateur annule.
+ */
+export const choisirPhoto = (recetteId: Uuid): Promise<string | null> =>
+  appeler("popote_choisir_photo", { recetteId });
+
+/** Supprime la photo (fichier compris) et remet `photo_path` à `null`. */
+export const supprimerPhoto = (recetteId: Uuid): Promise<void> =>
+  appeler("popote_supprimer_photo", { recetteId });
+
+/**
+ * URL affichable (protocole asset) d'une photo. `version` contourne le cache
+ * quand une photo est remplacée sous le même nom de fichier.
+ */
+export function urlPhoto(chemin: string, version?: number): string | null {
+  const tauri = window.__TAURI__;
+  if (!tauri) return null;
+  const url = tauri.core.convertFileSrc(chemin);
+  return version === undefined ? url : `${url}?v=${version}`;
+}
 
 /** Analyse un texte (ou du HTML) collé; la recette retournée n'est pas sauvegardée. */
 export const importTexte = (texte: string): Promise<RecetteImportee> =>

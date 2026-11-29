@@ -42,6 +42,9 @@ export function monterListe(conteneur: HTMLElement, actions: ActionsListe, optio
   let tags: Tag[] = [];
   let carnets: Carnet[] = [];
   let requete = 0;
+  // Une photo remplacée garde son nom de fichier: version par montage de la
+  // liste pour ne pas afficher l'ancienne depuis le cache.
+  const versionPhotos = Date.now();
 
   // --- Structure ----------------------------------------------------------------
   const recherche = el("input", {
@@ -130,10 +133,19 @@ export function monterListe(conteneur: HTMLElement, actions: ActionsListe, optio
       },
       r.est_favori ? "actif" : "",
     );
+    const urlPhoto = r.photo_path ? api.urlPhoto(r.photo_path, versionPhotos) : null;
+    const photo = urlPhoto
+      ? el("img", {
+          classe: "carte-photo",
+          attrs: { src: urlPhoto, alt: "", loading: "lazy" },
+          // Fichier disparu: la carte reste lisible sans image.
+          on: { error: (e) => (e.currentTarget as HTMLElement).remove() },
+        })
+      : null;
     return el(
       "article",
       {
-        classe: "carte cliquable",
+        classe: photo ? "carte cliquable avec-photo" : "carte cliquable",
         attrs: { tabindex: 0, role: "button", "aria-label": `Ouvrir ${r.nom}` },
         on: {
           click: () => actions.ouvrir(r.id),
@@ -143,6 +155,7 @@ export function monterListe(conteneur: HTMLElement, actions: ActionsListe, optio
         },
       },
       [
+        photo,
         el("div", { classe: "carte-coin" }, [favori]),
         el("h3", { classe: "carte-titre", texte: r.nom }),
         el("div", { classe: "carte-meta" }, [

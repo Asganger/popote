@@ -34,7 +34,7 @@ fn ramener_au_premier_plan<R: tauri::Runtime>(
 }
 
 fn main() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(debug_assertions)]
     let builder = builder.on_page_load(ramener_au_premier_plan);
 
@@ -50,6 +50,8 @@ fn main() {
             recettes::popote_get_recette,
             recettes::popote_save_recette,
             recettes::popote_delete_recette,
+            recettes::popote_choisir_photo,
+            recettes::popote_supprimer_photo,
             recettes::popote_import_texte,
             recettes::popote_import_url,
             recettes::popote_traduire_texte,

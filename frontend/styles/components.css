@@ -296,6 +296,38 @@ button.pastille:hover {
     right: 10px;
 }
 
+/* Miniature en bandeau, collée aux bords de la carte. */
+.carte-photo {
+    display: block;
+    width: calc(100% + 32px);
+    max-width: none;
+    aspect-ratio: 16 / 9;
+    margin: -16px -16px 4px;
+    border-radius: var(--nc-radius-lg) var(--nc-radius-lg) 0 0;
+    object-fit: cover;
+    background: var(--nc-bg-tertiary);
+}
+
+/* Le bouton favori posé sur la photo garde un fond lisible. */
+.carte.avec-photo .carte-coin {
+    border-radius: var(--nc-radius-md);
+    background: var(--nc-bg-secondary);
+}
+
+.zone-photo {
+    display: grid;
+    gap: 10px;
+}
+
+.photo-recette {
+    display: block;
+    width: 100%;
+    max-height: 240px;
+    border-radius: var(--nc-radius-md);
+    object-fit: cover;
+    background: var(--nc-bg-tertiary);
+}
+
 .carte-pied {
     display: flex;
     flex-wrap: wrap;
