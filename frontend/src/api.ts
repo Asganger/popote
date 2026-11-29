@@ -21,6 +21,7 @@ import type {
   PlanSemaineSummary,
   ProfilUtilisateur,
   Recette,
+  RecetteImportee,
   RecetteSummary,
   Tag,
   Uuid,
@@ -88,11 +89,15 @@ export const saveRecette = (recette: Recette): Promise<Uuid> =>
 export const deleteRecette = (id: Uuid): Promise<void> => appeler("popote_delete_recette", { id });
 
 /** Analyse un texte (ou du HTML) collé; la recette retournée n'est pas sauvegardée. */
-export const importTexte = (texte: string): Promise<Recette> =>
+export const importTexte = (texte: string): Promise<RecetteImportee> =>
   appeler("popote_import_texte", { texte });
 
+/** Traduit en français avec DeepL (clé du profil actif). */
+export const traduireTexte = (texte: string): Promise<string> =>
+  appeler("popote_traduire_texte", { texte });
+
 /** Télécharge et analyse une page de recette; rien n'est sauvegardé. */
-export const importUrl = (url: string): Promise<Recette> => appeler("popote_import_url", { url });
+export const importUrl = (url: string): Promise<RecetteImportee> => appeler("popote_import_url", { url });
 
 // --- Import de fichier (PDF, photo) ----------------------------------------------
 

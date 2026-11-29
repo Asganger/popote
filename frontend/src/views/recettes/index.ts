@@ -2,7 +2,7 @@
 // l'import de texte. L'écran courant est un état local de l'onglet.
 
 import * as api from "../../api.js";
-import type { Recette, Uuid } from "../../types.js";
+import type { RecetteImportee, Uuid } from "../../types.js";
 import { bouton, el, notifier, ouvrirModale, remplacer, tenter } from "../../ui.js";
 import { monterCarnets } from "./carnets.js";
 import { monterEditeur } from "./editeur.js";
@@ -12,7 +12,7 @@ import { monterListe } from "./liste.js";
 type Ecran =
   | { type: "liste"; carnetId: Uuid | null }
   | { type: "carnets" }
-  | { type: "editeur"; id: Uuid | null; brouillon?: Recette };
+  | { type: "editeur"; id: Uuid | null; importation?: RecetteImportee };
 
 const EXEMPLE_IMPORT = `Poulet au beurre
 4 portions · Préparation : 20 min · Cuisson : 35 min
@@ -35,7 +35,12 @@ export function monterRecettes(conteneur: HTMLElement): void {
     if (ecran.type === "editeur") {
       monterEditeur(zone, {
         id: ecran.id,
-        ...(ecran.brouillon ? { brouillon: ecran.brouillon } : {}),
+        ...(ecran.importation
+          ? {
+              importation: ecran.importation,
+              reimporter: (r: RecetteImportee) => afficher({ type: "editeur", id: null, importation: r }),
+            }
+          : {}),
         retour: () => afficher({ type: "liste", carnetId: null }),
       });
       return;
@@ -130,9 +135,9 @@ export function monterRecettes(conteneur: HTMLElement): void {
           notifier("Ouvrez un fichier et lisez son texte avant d'analyser.", "erreur");
           return false;
         }
-        const recette = await tenter(() => api.importTexte(texte));
-        if (!recette) return false;
-        afficher({ type: "editeur", id: null, brouillon: recette });
+        const importation = await tenter(() => api.importTexte(texte));
+        if (!importation) return false;
+        afficher({ type: "editeur", id: null, importation });
         return true;
       }
       const champ = mode === "url" ? champUrl : zoneTexte;
@@ -144,10 +149,10 @@ export function monterRecettes(conteneur: HTMLElement): void {
       }
       const avant = aide.textContent;
       if (mode === "url") aide.textContent = "Téléchargement et analyse de la page…";
-      const recette = await tenter(() => (mode === "url" ? api.importUrl(valeur) : api.importTexte(valeur)));
+      const importation = await tenter(() => (mode === "url" ? api.importUrl(valeur) : api.importTexte(valeur)));
       aide.textContent = avant;
-      if (!recette) return false;
-      afficher({ type: "editeur", id: null, brouillon: recette });
+      if (!importation) return false;
+      afficher({ type: "editeur", id: null, importation });
       return true;
     }
 

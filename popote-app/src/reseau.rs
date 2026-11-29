@@ -37,7 +37,7 @@ pub fn valider_url(url: &str) -> Resultat<String> {
     Ok(complete)
 }
 
-fn agent() -> ureq::Agent {
+pub fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout(DELAI)
         .user_agent(USER_AGENT)

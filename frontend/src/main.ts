@@ -9,6 +9,7 @@ import { monterPlanificateur } from "./views/planificateur/index.js";
 import { monterEpicerie } from "./views/epicerie/index.js";
 import { monterPrep } from "./views/prep/index.js";
 import { monterTheme } from "./theme.js";
+import { ouvrirPreferences } from "./preferences.js";
 
 type NomOnglet = "recettes" | "planificateur" | "epicerie" | "prep";
 
@@ -47,6 +48,15 @@ async function monterProfils(): Promise<void> {
     selecteur.replaceChildren(
       ...profils.map((p) => el("option", { texte: p.nom, attrs: { value: p.id, selected: p.id === actif.id } })),
     );
+  });
+  document.getElementById("preferences-profil")?.addEventListener("click", () => {
+    void tenter(async () => {
+      const profil = await api.getProfilActif();
+      ouvrirPreferences(profil, (maj) => {
+        const option = [...selecteur.options].find((o) => o.value === maj.id);
+        if (option) option.textContent = maj.nom;
+      });
+    });
   });
   selecteur.addEventListener("change", () => {
     void tenter(async () => {

@@ -535,6 +535,7 @@ mod tests {
     fn prefs(poids: f32) -> ProfilPrefs {
         ProfilPrefs {
             poids_chevauchement: poids,
+            ..ProfilPrefs::default()
         }
     }
 

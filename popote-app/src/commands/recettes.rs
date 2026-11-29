@@ -1,12 +1,13 @@
 //! Recettes, catégories, tags et carnets.
 
 use chrono::Utc;
-use popote_core::import::texte::importer_texte;
+use popote_core::import::texte::{importer, RecetteImportee};
 use popote_core::import::url::importer_html;
 use popote_core::models::{
     Carnet, Categorie, EvenementScoring, FiltreRecette, Recette, RecetteSummary, ResultatScoring,
     Tag,
 };
+use popote_core::PopotError;
 use tauri::State;
 
 use super::{parse_id, Resultat};
@@ -37,16 +38,33 @@ pub fn popote_delete_recette(state: State<'_, AppState>, id: String) -> Resultat
 }
 
 /// Analyse un texte (ou du HTML) collé. La recette retournée n'est pas
-/// sauvegardée: l'utilisateur la relit dans l'éditeur.
+/// sauvegardée: l'utilisateur la relit dans l'éditeur. La langue détectée
+/// et le texte analysé permettent de proposer une traduction.
 #[tauri::command(async)]
-pub fn popote_import_texte(texte: String) -> Resultat<Recette> {
-    importer_texte(&texte, Utc::now())
+pub fn popote_import_texte(texte: String) -> Resultat<RecetteImportee> {
+    importer(&texte, Utc::now())
+}
+
+/// Traduit un texte en français avec DeepL, avec la clé du profil actif.
+#[tauri::command(async)]
+pub fn popote_traduire_texte(state: State<'_, AppState>, texte: String) -> Resultat<String> {
+    traduire_texte(&state, &texte)
+}
+
+pub fn traduire_texte(state: &AppState, texte: &str) -> Resultat<String> {
+    let cle = state
+        .profil_actif()?
+        .prefs
+        .deepl_api_key
+        .filter(|c| !c.trim().is_empty())
+        .ok_or_else(|| PopotError::Validation("Aucune clé DeepL configurée".to_owned()))?;
+    crate::deepl::traduire(&cle, texte)
 }
 
 /// Télécharge une page de recette et l'analyse (JSON-LD schema.org, sinon
 /// texte de la page). Comme pour l'import texte, rien n'est sauvegardé.
 #[tauri::command(async)]
-pub fn popote_import_url(url: String) -> Resultat<Recette> {
+pub fn popote_import_url(url: String) -> Resultat<RecetteImportee> {
     let url = crate::reseau::valider_url(&url)?;
     let html = crate::reseau::telecharger_texte(&url)?;
     importer_html(&html, &url, Utc::now())
@@ -165,7 +183,7 @@ mod tests_reseau {
         let url = std::env::var("POPOTE_URL_TEST").unwrap_or_else(|_| {
             "https://www.allrecipes.com/recipe/24074/alysias-basic-meat-lasagna/".into()
         });
-        let r = super::popote_import_url(url).unwrap();
+        let r = super::popote_import_url(url).unwrap().recette;
         println!(
             "{} — {} portions, {:?}/{:?} min, {} ingrédients, {} étapes",
             r.nom,
@@ -179,5 +197,34 @@ mod tests_reseau {
             println!("  {:?} {:?} {}", i.quantite, i.unite, i.nom);
         }
         assert!(!r.ingredients.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tests_traduction {
+    use popote_core::models::ProfilPrefs;
+    use popote_core::PopotError;
+
+    use super::traduire_texte;
+    use crate::commands::fixtures::etat;
+
+    #[test]
+    fn sans_cle_deepl() {
+        let state = etat();
+        assert!(matches!(
+            traduire_texte(&state, "Hello"),
+            Err(PopotError::Validation(m)) if m == "Aucune clé DeepL configurée"
+        ));
+        // Une clé vide compte comme absente.
+        let mut profil = state.profil_actif().unwrap();
+        profil.prefs = ProfilPrefs {
+            deepl_api_key: Some("  ".into()),
+            ..ProfilPrefs::default()
+        };
+        state.storage.save_profil(&profil).unwrap();
+        assert!(matches!(
+            traduire_texte(&state, "Hello"),
+            Err(PopotError::Validation(_))
+        ));
     }
 }

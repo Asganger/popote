@@ -1370,3 +1370,16 @@ dialog.modale.large.tres-large {
 .plage-pages .bouton {
     margin-left: auto;
 }
+
+/* --- Préférences du profil ----------------------------------------------- */
+
+.ligne-curseur {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ligne-curseur input[type="range"] {
+    flex: 1;
+    accent-color: var(--nc-accent);
+}

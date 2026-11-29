@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod deepl;
 mod meteo;
 mod ocr;
 mod reseau;
@@ -51,6 +52,7 @@ fn main() {
             recettes::popote_delete_recette,
             recettes::popote_import_texte,
             recettes::popote_import_url,
+            recettes::popote_traduire_texte,
             commands::fichiers::popote_ouvrir_fichier,
             commands::fichiers::popote_apercu_fichier,
             commands::fichiers::popote_lire_pages,

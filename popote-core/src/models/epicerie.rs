@@ -44,6 +44,9 @@ pub struct ProfilUtilisateur {
 #[serde(default)]
 pub struct ProfilPrefs {
     pub poids_chevauchement: f32, // 0.0 = variété absolue; 1.0 = max overlap
+    /// Clé de l'API DeepL (traduction des recettes importées); absente par
+    /// défaut. Stockée en clair dans la base locale, comme le reste du profil.
+    pub deepl_api_key: Option<String>,
 }
 
 impl Default for ProfilPrefs {
@@ -51,6 +54,7 @@ impl Default for ProfilPrefs {
     fn default() -> Self {
         Self {
             poids_chevauchement: 0.5,
+            deepl_api_key: None,
         }
     }
 }

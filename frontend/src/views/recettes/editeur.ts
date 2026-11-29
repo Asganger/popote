@@ -11,6 +11,7 @@ import type {
   Ingredient,
   RaisonRejet,
   Recette,
+  RecetteImportee,
   Tag,
   Uuid,
 } from "../../types.js";
@@ -32,13 +33,33 @@ import { carnetContient } from "./carnets.js";
 export interface OptionsEditeur {
   /** Recette existante à charger; `null` pour une nouvelle recette. */
   id: Uuid | null;
-  /** Recette pré-remplie (import), non sauvegardée. */
-  brouillon?: Recette;
+  /** Recette importée (brouillon non sauvegardé), avec sa langue. */
+  importation?: RecetteImportee;
+  /** Remplace le brouillon par un nouvel import (texte traduit). */
+  reimporter?(importation: RecetteImportee): void;
   retour(): void;
+}
+
+const NOMS_LANGUES: Record<string, string> = {
+  en: "anglais",
+  es: "espagnol",
+  de: "allemand",
+  it: "italien",
+  pt: "portugais",
+  nl: "néerlandais",
+  sv: "suédois",
+  tr: "turc",
+  ru: "russe",
+};
+
+/** Ligne « Source : … » des notes d'un import par URL, à reporter sur la traduction. */
+function ligneSource(notes: string | null): string | null {
+  return notes?.split("\n").find((l) => l.startsWith("Source : ")) ?? null;
 }
 
 const UNITES_COURANTES = [
   "g", "kg", "ml", "l", "c. à soupe", "c. à thé", "tasse", "lb", "oz", "pincée", "gousse", "boîte", "paquet",
+  "cup", "tbsp", "tsp",
 ];
 
 const LIBELLES_REJET: Record<RaisonRejet, string> = {
@@ -97,15 +118,20 @@ function deplacer<T>(liste: T[], depuis: number, vers: number): void {
 
 export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): void {
   // --- État local -------------------------------------------------------------
-  let recette: Recette = options.brouillon ?? nouvelleRecette();
+  const brouillon = options.importation?.recette;
+  let recette: Recette = brouillon ?? nouvelleRecette();
   let categories: Categorie[] = [];
   let tags: Tag[] = [];
   let carnets: Carnet[] = [];
   let rejets: EvenementScoring[] = [];
-  let modifie = options.brouillon !== undefined;
+  let modifie = brouillon !== undefined;
   let enregistrement = false;
-  const estImport = options.brouillon !== undefined;
-  const nbAvance = options.brouillon?.etapes.filter((e) => e.preparable_avance).length ?? 0;
+  const estImport = brouillon !== undefined;
+  const nbAvance = brouillon?.etapes.filter((e) => e.preparable_avance).length ?? 0;
+  const langue = options.importation?.langue ?? null;
+  // Bandeau de langue: rempli une fois le profil actif connu (clé DeepL).
+  const bandeauLangue = el("div", { classe: "bandeau" });
+  const etrangere = langue !== null && langue !== "fr";
   // Bandeaux d'un brouillon importé, retirés au premier enregistrement. Un
   // brouillon n'a d'étapes « préparables d'avance » que si la détection
   // automatique les a marquées.
@@ -115,6 +141,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
           el("strong", { texte: "Recette importée." }),
           el("span", { texte: "Vérifiez les ingrédients et les étapes, puis enregistrez." }),
         ]),
+        ...(etrangere ? [bandeauLangue] : []),
         ...(nbAvance > 0
           ? [
               el("div", { classe: "bandeau" }, [
@@ -131,6 +158,46 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
   const marquerModifie = (): void => {
     modifie = true;
   };
+
+  async function traduire(declencheur: HTMLButtonElement): Promise<void> {
+    const importation = options.importation;
+    if (!importation || !options.reimporter) return;
+    declencheur.disabled = true;
+    declencheur.textContent = "Traduction…";
+    const traduction = await tenter(async () => {
+      const texte = await api.traduireTexte(importation.texte_source);
+      return api.importTexte(texte);
+    });
+    if (!traduction) {
+      declencheur.disabled = false;
+      declencheur.textContent = "Traduire avec DeepL";
+      return;
+    }
+    const source = ligneSource(importation.recette.notes_personnelles);
+    if (source && !ligneSource(traduction.recette.notes_personnelles)) {
+      const notes = traduction.recette.notes_personnelles;
+      traduction.recette.notes_personnelles = notes ? `${notes}\n\n${source}` : source;
+    }
+    notifier("Recette traduite avec DeepL", "succes");
+    options.reimporter(traduction);
+  }
+
+  async function rendreBandeauLangue(): Promise<void> {
+    if (!etrangere || langue === null) return;
+    const nom = NOMS_LANGUES[langue] ?? `langue « ${langue} »`;
+    const profil = await tenter(() => api.getProfilActif());
+    const cle = profil?.prefs.deepl_api_key?.trim();
+    if (cle && options.reimporter) {
+      const traduire_ = bouton("Traduire avec DeepL", () => void traduire(traduire_), "petit principal");
+      remplacer(bandeauLangue, [el("strong", { texte: `Recette en ${nom} détectée.` }), traduire_]);
+    } else {
+      remplacer(bandeauLangue, [
+        el("strong", { texte: `Recette en ${nom} détectée.` }),
+        el("span", { texte: "Configurez une clé DeepL dans les préférences pour traduire automatiquement." }),
+      ]);
+    }
+  }
+  void rendreBandeauLangue();
 
   // --- Structure ----------------------------------------------------------------
   const titre = el("h1");

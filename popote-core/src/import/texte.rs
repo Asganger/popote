@@ -51,7 +51,10 @@ use uuid::Uuid;
 
 use crate::engine::epicerie::analyser_unite;
 use crate::engine::scoring::est_universel;
+use serde::{Deserialize, Serialize};
+
 use crate::import::avance::{detecter, IngredientBrut};
+use crate::import::langue::{detecter_langue, est_francais};
 use crate::models::{Etape, Ingredient, Recette};
 use crate::texte::normaliser;
 use crate::{PopotError, Result};
@@ -69,8 +72,41 @@ enum Section {
     Materiel,
 }
 
-/// Analyse le texte et retourne une recette non sauvegardée.
+/// Recette importée, avec la langue détectée et le texte effectivement
+/// analysé (HTML déjà réduit en texte): c'est ce texte que l'interface
+/// propose de traduire, avant de relancer l'import sur la traduction.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecetteImportee {
+    pub recette: Recette,
+    /// Code ISO 639-1 (« fr », « en »…); `None` si le texte est trop court.
+    pub langue: Option<String>,
+    pub texte_source: String,
+}
+
+/// Analyse le texte (ou du HTML) et retourne une recette non sauvegardée,
+/// avec sa langue. La détection de préparation d'avance (participes
+/// français) ne s'applique qu'à un texte français.
+pub fn importer(texte: &str, maintenant: DateTime<Utc>) -> Result<RecetteImportee> {
+    let source = if ressemble_a_du_html(texte) {
+        html_en_texte(texte)
+    } else {
+        texte.to_owned()
+    };
+    let langue = detecter_langue(&source);
+    let recette = analyser(&source, maintenant, est_francais(langue.as_deref()))?;
+    Ok(RecetteImportee {
+        recette,
+        langue,
+        texte_source: source,
+    })
+}
+
+/// Raccourci: la recette seule.
 pub fn importer_texte(texte: &str, maintenant: DateTime<Utc>) -> Result<Recette> {
+    importer(texte, maintenant).map(|r| r.recette)
+}
+
+fn analyser(texte: &str, maintenant: DateTime<Utc>, francais: bool) -> Result<Recette> {
     let texte = if ressemble_a_du_html(texte) {
         html_en_texte(texte)
     } else {
@@ -189,7 +225,12 @@ pub fn importer_texte(texte: &str, maintenant: DateTime<Utc>) -> Result<Recette>
             ligne: l,
         })
         .collect();
-    let (etapes, _) = detecter(construire_etapes(&lignes_etapes), &bruts);
+    let etapes = construire_etapes(&lignes_etapes);
+    let etapes = if francais {
+        detecter(etapes, &bruts).0
+    } else {
+        etapes
+    };
     let mut ingredients: Vec<Ingredient> = analyses.into_iter().map(|(i, _)| i).collect();
     for (ordre, ingredient) in ingredients.iter_mut().enumerate() {
         ingredient.ordre = u32::try_from(ordre).unwrap_or(u32::MAX);
@@ -909,14 +950,27 @@ fn analyser_ingredient(ligne: &str) -> Option<Ingredient> {
     let mut unite = None;
 
     if quantite.is_some() {
-        // L'unité la plus longue (jusqu'à 4 mots: « cuillères à soupe »).
+        // L'unité la plus longue (jusqu'à 4 mots: « cuillères à soupe »),
+        // gardée telle qu'écrite (« cups », « tbsp », « c. à s. »): aucune
+        // conversion ni traduction. La reconnaissance (famille, facteur)
+        // reste utile pour l'épicerie, qui fusionne les unités compatibles.
+        let reconnue = |c: &str| {
+            let a = analyser_unite(Some(c));
+            !a.famille.is_empty() && !a.famille.starts_with("autre:")
+        };
         for n in (1..=mots.len().min(4)).rev() {
             let candidat = mots[..n].join(" ");
-            // « 500 g. de beurre »: point d'abréviation toléré.
-            let candidat = candidat.trim_end_matches('.');
-            let analyse = analyser_unite(Some(candidat));
-            if !analyse.famille.is_empty() && !analyse.famille.starts_with("autre:") {
-                unite = analyse.affichage;
+            // « 500 g. de beurre »: le point final d'une unité d'un seul mot
+            // est de la ponctuation; « c. à s. » garde ses points.
+            let sans_point = candidat.trim_end_matches('.');
+            let ecrite =
+                if (!candidat.contains(' ') || !reconnue(&candidat)) && reconnue(sans_point) {
+                    sans_point.to_owned()
+                } else {
+                    candidat
+                };
+            if reconnue(&ecrite) {
+                unite = Some(ecrite);
                 debut_nom = n;
                 break;
             }
@@ -1289,15 +1343,21 @@ Saler au goût.";
             (Some(500.0), Some("g".into()), "champignons".into())
         );
         assert_eq!(ing("1 kg pommes de terre").1.as_deref(), Some("kg"));
+        // Unités gardées telles qu'écrites, en français comme en anglais.
         assert_eq!(
             ing("2 cuillères à soupe de sirop d'érable").1.as_deref(),
-            Some("c. à soupe")
+            Some("cuillères à soupe")
         );
+        assert_eq!(ing("2 c. à s. de beurre").1.as_deref(), Some("c. à s."));
+        assert_eq!(ing("1 1/2 cups flour").1.as_deref(), Some("cups"));
+        assert_eq!(ing("2 tbsp olive oil").1.as_deref(), Some("tbsp"));
+        assert_eq!(ing("8 oz cream cheese").1.as_deref(), Some("oz"));
+        assert_eq!(ing("2 lb sirloin steak").1.as_deref(), Some("lb"));
         assert_eq!(
             ing("2 cuillères à soupe de sirop d'érable").2,
             "sirop d'érable"
         );
-        assert_eq!(ing("1 L de bouillon de poulet").1.as_deref(), Some("l"));
+        assert_eq!(ing("1 L de bouillon de poulet").1.as_deref(), Some("L"));
         // Unité inconnue: reste dans le nom.
         assert_eq!(
             ing("1 boîte (796 ml) de tomates"),
@@ -1648,5 +1708,35 @@ Préparation
                 ("Cuire le porc.", false, None),
             ]
         );
+    }
+
+    #[test]
+    fn recette_anglaise_sans_detection_d_avance() {
+        // Mot français isolé dans une recette anglaise: la détection (en
+        // français) ne s'applique pas; unités gardées en anglais.
+        let texte = "Onion Soup
+Ingredients
+2 cups onions, émincés
+1 tbsp butter
+Directions
+Melt the butter in a large pot over medium heat.
+
+Add the onions and cook for 40 minutes, stirring often, until golden.";
+        let r = importer(texte, maintenant()).unwrap();
+        assert_eq!(r.langue.as_deref(), Some("en"));
+        assert_eq!(r.texte_source, texte);
+        assert!(r.recette.etapes.iter().all(|e| !e.preparable_avance));
+        assert_eq!(r.recette.etapes.len(), 2);
+        assert_eq!(r.recette.ingredients[0].unite.as_deref(), Some("cups"));
+        assert_eq!(r.recette.ingredients[1].unite.as_deref(), Some("tbsp"));
+    }
+
+    #[test]
+    fn recette_francaise_avec_langue_et_source_html() {
+        let html = "<h1>Soupe à l'oignon</h1><h2>Ingrédients</h2><ul><li>4 oignons, émincés</li></ul>                    <h2>Préparation</h2><p>Faire fondre le beurre dans une grande casserole à feu moyen.</p>";
+        let r = importer(html, maintenant()).unwrap();
+        assert_eq!(r.langue.as_deref(), Some("fr"));
+        assert!(!r.texte_source.contains('<'));
+        assert!(r.recette.etapes[0].preparable_avance);
     }
 }

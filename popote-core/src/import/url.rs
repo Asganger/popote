@@ -19,22 +19,23 @@ use chrono::{DateTime, Utc};
 use scraper::{Html, Selector};
 use serde_json::Value;
 
-use crate::import::texte::importer_texte;
-use crate::models::Recette;
+use crate::import::texte::{importer, RecetteImportee};
 use crate::Result;
 
-/// Analyse une page HTML et retourne une recette non sauvegardée.
-pub fn importer_html(html: &str, url: &str, maintenant: DateTime<Utc>) -> Result<Recette> {
+/// Analyse une page HTML et retourne une recette non sauvegardée, avec sa
+/// langue et le texte analysé.
+pub fn importer_html(html: &str, url: &str, maintenant: DateTime<Utc>) -> Result<RecetteImportee> {
     let texte = recette_json_ld(html)
         .map(|r| texte_depuis_json_ld(&r))
         .unwrap_or_else(|| html.to_owned());
-    let mut recette = importer_texte(&texte, maintenant)?;
+    let mut import = importer(&texte, maintenant)?;
+    let recette = &mut import.recette;
     let source = format!("Source : {url}");
     recette.notes_personnelles = Some(match recette.notes_personnelles.take() {
         Some(notes) => format!("{notes}\n\n{source}"),
         None => source,
     });
-    Ok(recette)
+    Ok(import)
 }
 
 /// Premier objet schema.org `Recipe` trouvé dans les blocs JSON-LD de la page.
@@ -251,7 +252,9 @@ mod tests {
 
     #[test]
     fn json_ld_dans_un_graph() {
-        let r = importer_html(PAGE, "https://exemple.test/soupe", maintenant()).unwrap();
+        let r = importer_html(PAGE, "https://exemple.test/soupe", maintenant())
+            .unwrap()
+            .recette;
         assert_eq!(r.nom, "Soupe à l'oignon");
         assert_eq!(r.portions_base, 4);
         assert_eq!(r.temps_prep_min, Some(20));
@@ -288,7 +291,7 @@ mod tests {
             "recipeInstructions": "Mélanger.<br>Cuire à la poêle."
         });
         let texte = texte_depuis_json_ld(&r);
-        let recette = importer_texte(&texte, maintenant()).unwrap();
+        let recette = crate::import::texte::importer_texte(&texte, maintenant()).unwrap();
         assert_eq!(recette.portions_base, 6);
         assert_eq!(recette.temps_prep_min, Some(25));
         assert_eq!(recette.ingredients.len(), 1);
@@ -299,7 +302,9 @@ mod tests {
     fn sans_json_ld_la_page_est_lue_comme_texte() {
         let page = "<html><body><h1>Salade</h1><h2>Ingrédients</h2><ul><li>1 laitue</li></ul>\
                     <h2>Préparation</h2><ol><li>Laver la laitue.</li></ol></body></html>";
-        let r = importer_html(page, "https://exemple.test/salade", maintenant()).unwrap();
+        let r = importer_html(page, "https://exemple.test/salade", maintenant())
+            .unwrap()
+            .recette;
         assert_eq!(r.nom, "Salade");
         assert_eq!(r.ingredients.len(), 1);
         assert_eq!(r.etapes.len(), 1);

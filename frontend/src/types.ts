@@ -241,6 +241,17 @@ export interface ProfilUtilisateur {
 
 export interface ProfilPrefs {
   poids_chevauchement: number;
+  /** Clé de l'API DeepL (traduction des recettes importées). */
+  deepl_api_key: string | null;
+}
+
+/** Recette importée (import/texte.rs), avec la langue détectée. */
+export interface RecetteImportee {
+  recette: Recette;
+  /** Code ISO 639-1 (« fr », « en »…); null si le texte est trop court. */
+  langue: string | null;
+  /** Texte effectivement analysé (HTML réduit), à traduire au besoin. */
+  texte_source: string;
 }
 
 // --- engine/ ------------------------------------------------------------------
