@@ -1,6 +1,6 @@
 //! Photo d'une recette en PDF: la plus grande image embarquée de la
-//! première page (fiches GoodFood, pages de livre découpées, impressions de
-//! sites). Lecture seule de la structure du PDF, sans rendu.
+//! première page (fiches recettes, pages de recueil découpées, impressions
+//! de sites). Lecture seule de la structure du PDF, sans rendu.
 //!
 //! - image JPEG (`DCTDecode`): rendue telle quelle (octets du fichier JPEG);
 //! - image brute (`FlateDecode` ou sans filtre, 8 bits, gris/RVB/CMJN ou

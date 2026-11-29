@@ -22,12 +22,12 @@
 //! - le texte d'introduction (entre le titre et les sections) et la section
 //!   « Notes » vont dans `notes_personnelles`.
 //!
-//! Textes issus de PDF et d'OCR (fiches GoodFood, livres, pages web
+//! Textes issus de PDF et d'OCR (fiches recettes, recueils, pages web
 //! imprimées, photos), traités en amont par `preparer`:
 //! - les paragraphes (lignes vides) sont conservés: ils délimitent les
 //!   étapes non numérotées;
 //! - bruit retiré: URL, « Page 1 sur 2 », dates d'impression, numéros de
-//!   page, codes GoodFood, blocs promotionnels (« Lavez nos produits
+//!   page, codes de fiche, blocs promotionnels (« Lavez nos produits
 //!   frais », « Personnalisable avec », « Santé Canada recommande »…);
 //! - mots coupés en fin de ligne recollés (« oi- / gnons »), étiquette et
 //!   valeur rapprochées (« TEMPS DE CUISSON » / « 20 MINUTES »), confusions
@@ -151,7 +151,7 @@ fn analyser(texte: &str, maintenant: DateTime<Utc>, francais: bool) -> Result<Re
             coupure_ingredients = true;
             continue;
         }
-        // Fiches sans en-tête « Préparation » (GoodFood): la première étape
+        // Fiches sans en-tête « Préparation »: la première étape
         // titrée « 1. CUIRE LE RIZ » ouvre la section des étapes.
         if !matches!(section, Section::Etapes | Section::Notes) && est_etape_titree(ligne) {
             section = Section::Etapes;

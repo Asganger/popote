@@ -301,8 +301,8 @@ pub fn classer(recette: &Recette) -> Classement {
     }
     let sale = !dessert;
 
-    // Rapide: les deux temps connus et leur somme sous le seuil (les fiches
-    // GoodFood n'indiquent souvent que la cuisson), ou un nom explicite.
+    // Rapide: les deux temps connus et leur somme sous le seuil (certaines
+    // fiches n'indiquent que la cuisson), ou un nom explicite.
     let rapide = match (recette.temps_prep_min, recette.temps_cuisson_min) {
         (Some(p), Some(c)) => p + c > 0 && p + c < RAPIDE_MAX_MIN,
         _ => contient(&complet, MOTS_RAPIDE),

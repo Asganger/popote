@@ -1,9 +1,9 @@
-/* Popote — variables Nexus Core, reset et mise en page générale.
+/* Popote — variables de thème, reset et mise en page générale.
    Seules ces variables définissent des couleurs; les composants n'utilisent
    que var(--nc-*). */
 
 :root {
-    /* Couleurs principales Nexus Core (palette OptiMach) — thème sombre,
+    /* Couleurs principales — thème sombre,
        appliqué par défaut. */
     --nc-bg-primary:     #1a1a1a;
     --nc-bg-secondary:   #232323;
@@ -43,8 +43,8 @@
     color-scheme: dark;
 }
 
-/* Thème clair: fonds blancs et gris très clairs, texte sombre, orange
-   OptiMach conservé comme accent. L'attribut data-theme est posé sur <html>
+/* Thème clair: fonds blancs et gris très clairs, texte sombre, même
+   orange comme accent. L'attribut data-theme est posé sur <html>
    par dist/theme-initial.js (avant le premier rendu) puis par dist/theme.js. */
 :root[data-theme="clair"] {
     --nc-bg-primary:     #f4f4f4;

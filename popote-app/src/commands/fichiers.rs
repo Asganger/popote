@@ -1,5 +1,5 @@
 //! Import d'une recette depuis un fichier: PDF (numérique ou numérisé) ou
-//! photo. Trois temps, pour qu'un livre de 100 pages reste maniable:
+//! photo. Trois temps, pour qu'un PDF de 100 pages reste maniable:
 //!
 //! 1. `popote_ouvrir_fichier`: reçoit les octets bruts (corps IPC binaire,
 //!    sans JSON), les dépose dans un dossier temporaire et retourne un

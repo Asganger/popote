@@ -6,7 +6,7 @@ import * as api from "../../api.js";
 import type { FichierImport } from "../../types.js";
 import { bouton, boutonIcone, el, lireEntier, messageErreur, remplacer } from "../../ui.js";
 
-/** Au-delà, un PDF est traité comme un livre: on lit une page à la fois. */
+/** Au-delà, un PDF est traité comme un recueil: on lit une page à la fois. */
 const PAGES_PETIT_DOCUMENT = 4;
 /** Doit correspondre à PAGES_MAX_PAR_LECTURE côté Rust. */
 const PAGES_MAX_PAR_LECTURE = 12;
@@ -85,7 +85,7 @@ export function creerImportFichier(): ImportFichier {
   function changerPage(delta: number): void {
     if (!fichier) return;
     pageApercu = Math.min(fichier.nb_pages, Math.max(1, pageApercu + delta));
-    // Dans un livre, la plage suit la page affichée.
+    // Dans un recueil, la plage suit la page affichée.
     if (fichier.nb_pages > PAGES_PETIT_DOCUMENT) {
       debut.value = String(pageApercu);
       fin.value = String(pageApercu);

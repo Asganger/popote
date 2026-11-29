@@ -1,6 +1,6 @@
 ﻿# Build de release signé de Popote: deux installateurs NSIS.
 #
-#   - complet (avec bundle-data/): première installation, livre les données
+#   - complet (avec bundle-data/): première installation, fournit les données
 #     de départ dans %APPDATA%\Popote;
 #   - léger (sans bundle-data/): mises à jour automatiques
 #     (tauri-plugin-updater), référencé par latest.json.

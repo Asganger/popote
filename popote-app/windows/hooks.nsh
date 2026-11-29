@@ -8,7 +8,7 @@
 ; Les fichiers sont embarqués dans l'installateur à la compilation (File /r)
 ; et extraits directement vers %APPDATA%\Popote: pas de copie en double dans
 ; le dossier d'installation. Sans bundle-data/popote.db (clone neuf), le build
-; réussit avec un avertissement et l'installateur ne livre aucune donnée.
+; réussit avec un avertissement et l'installateur ne fournit aucune donnée.
 
 ; Chemin figé ici, à l'inclusion: dans une macro, ${__FILEDIR__} serait
 ; évalué à l'insertion, donc relatif au installer.nsi généré dans target/.

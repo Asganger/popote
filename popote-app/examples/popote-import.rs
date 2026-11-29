@@ -16,12 +16,12 @@
 //! sinon OCR Windows, puis `importer_texte`. Catégories et tags proposés par
 //! `import::classement` (les tags absents sont créés). Une recette dont le nom
 //! existe déjà (nom exact) n'est pas réimportée. Un PDF de plus de
-//! `PAGES_MAX_RECETTE` pages est un livre: ignoré, à découper à la main.
+//! `PAGES_MAX_RECETTE` pages est un recueil: ignoré, à découper à la main.
 //!
 //! Photo: la plus grande image de la première page
 //! (`popote_core::import::photo`), enregistrée en `photos/<uuid>.jpg` dans le
 //! dossier de données. Un JPEG embarqué est copié tel quel; une image brute
-//! (fiches GoodFood) est encodée en JPEG par Windows, réduite à
+//! (fréquente dans les fiches recettes) est encodée en JPEG par Windows, réduite à
 //! `PHOTO_COTE_MAX` pixels. Pas d'image assez grande: pas de photo.
 
 use std::collections::HashMap;
@@ -40,7 +40,7 @@ use popote_core::models::{FiltreRecette, Recette};
 use popote_core::{PopotError, Result};
 use uuid::Uuid;
 
-/// Au-delà, le PDF est un livre de recettes et non une fiche.
+/// Au-delà, le PDF est un recueil de recettes et non une fiche.
 const PAGES_MAX_RECETTE: u32 = 20;
 /// Plus grand côté d'une photo réencodée (les JPEG embarqués restent tels quels).
 const PHOTO_COTE_MAX: u32 = 1600;

@@ -1,7 +1,7 @@
 //! Reconstruction de l'ordre de lecture d'une page OCRisée.
 //!
 //! Un moteur OCR renvoie des lignes avec leur position, regroupées par
-//! région détectée, pas dans l'ordre de lecture: sur une fiche GoodFood en
+//! région détectée, pas dans l'ordre de lecture: sur une fiche recette en
 //! colonnes, l'étape 4 peut sortir avant l'étape 2, et sur une page web
 //! imprimée les numéros « 5. » sortent à part de leur texte.
 //!
@@ -150,7 +150,7 @@ fn est_entete_section(texte: &str) -> bool {
 }
 
 /// Ancres de zones, dans l'ordre de sortie:
-/// - fiches à étapes titrées en grille (GoodFood): titres « N. TITRE », dans
+/// - fiches à étapes titrées en grille: titres « N. TITRE », dans
 ///   l'ordre des numéros;
 /// - sinon, mises en page où des en-têtes de section se partagent une
 ///   rangée (« Ingrédients » | « Préparation » au-dessus de deux colonnes):
@@ -444,7 +444,7 @@ mod tests {
         LigneOcr::new(texte, x, y, largeur, 18.0)
     }
 
-    /// Verso d'une fiche GoodFood: colonne latérale, puis trois colonnes
+    /// Verso d'une fiche à étapes en grille: colonne latérale, puis trois colonnes
     /// d'étapes; l'étape 4 est sous l'étape 1.
     #[test]
     fn colonnes_goodfood() {
@@ -516,7 +516,7 @@ mod tests {
         );
     }
 
-    /// Livre: tableau « Préparation / Cuisson » avec valeurs alignées à droite.
+    /// Recueil: tableau « Préparation / Cuisson » avec valeurs alignées à droite.
     #[test]
     fn etiquettes_et_valeurs() {
         let page = PageOcr {

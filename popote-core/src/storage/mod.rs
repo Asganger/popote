@@ -1,5 +1,5 @@
-//! Accès aux données. Tout passe par [`CuisineStorage`]: la migration vers
-//! Nexus Core consistera à ajouter une seconde implémentation de ce trait.
+//! Accès aux données. Tout passe par [`CuisineStorage`]: un autre moteur de
+//! stockage consistera à ajouter une seconde implémentation de ce trait.
 
 pub mod migrations;
 mod sqlite;

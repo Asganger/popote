@@ -2,8 +2,8 @@
 //!
 //! Beaucoup de fiches de recettes sont des PDF « imprimés » depuis un site:
 //! leur texte s'extrait tel quel, plus fidèlement qu'un OCR. Mais l'ordre du
-//! flux PDF n'est pas l'ordre de lecture (sur une fiche GoodFood, les titres
-//! des étapes sortent tous ensemble, puis leurs textes): on récupère donc la
+//! flux PDF n'est pas l'ordre de lecture (sur une fiche à étapes en grille, les
+//! titres des étapes sortent tous ensemble, puis leurs textes): on récupère donc la
 //! position de chaque caractère, on reforme des lignes, et la page passe par
 //! la même reconstruction géométrique que l'OCR ([`mise_en_page`]).
 //!
