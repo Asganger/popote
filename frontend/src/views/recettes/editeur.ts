@@ -57,6 +57,19 @@ function ligneSource(notes: string | null): string | null {
   return notes?.split("\n").find((l) => l.startsWith("Source : ")) ?? null;
 }
 
+/**
+ * Reporte sur un nouvel import le classement choisi dans le brouillon. Le
+ * parseur ne remplit jamais ces champs: les reprendre ne perd rien de la
+ * traduction.
+ */
+export function reporterClassement(depuis: Recette, vers: Recette): void {
+  vers.categories = [...depuis.categories];
+  vers.tags = [...depuis.tags];
+  vers.evaluation = depuis.evaluation;
+  vers.est_favori = depuis.est_favori;
+  vers.envie_cuisiner = depuis.envie_cuisiner;
+}
+
 const UNITES_COURANTES = [
   "g", "kg", "ml", "l", "c. à soupe", "c. à thé", "tasse", "lb", "oz", "pincée", "gousse", "boîte", "paquet",
   "cup", "tbsp", "tsp",
@@ -155,13 +168,28 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
       ]
     : [];
 
-  const marquerModifie = (): void => {
+  // Retouche du contenu (nom, quantités, ingrédients, étapes, notes…) par
+  // l'utilisateur: la traduction la remplacerait. Le classement (catégories,
+  // tags, évaluation, favori, envie) n'en fait pas partie: il est reporté.
+  let contenuRetouche = false;
+  const marquerModifie = (contenu = true): void => {
     modifie = true;
+    if (contenu) contenuRetouche = true;
   };
 
   async function traduire(declencheur: HTMLButtonElement): Promise<void> {
     const importation = options.importation;
     if (!importation || !options.reimporter) return;
+    if (
+      contenuRetouche &&
+      !(await confirmer(
+        "Remplacer vos corrections ?",
+        "La traduction repart du texte importé : vos modifications du nom, des ingrédients, des étapes et des notes seront perdues. Les catégories, tags, évaluation et favoris sont conservés.",
+        "Traduire quand même",
+      ))
+    ) {
+      return;
+    }
     declencheur.disabled = true;
     declencheur.textContent = "Traduction…";
     const traduction = await tenter(async () => {
@@ -178,6 +206,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
       const notes = traduction.recette.notes_personnelles;
       traduction.recette.notes_personnelles = notes ? `${notes}\n\n${source}` : source;
     }
+    reporterClassement(recette, traduction.recette);
     notifier("Recette traduite avec DeepL", "succes");
     options.reimporter(traduction);
   }
@@ -440,7 +469,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
       void tenter(async () => {
         const id = await creer(nom);
         if (!choisis.includes(id)) choisis.push(id);
-        marquerModifie();
+        marquerModifie(false);
         await recharger();
       });
     });
@@ -455,7 +484,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
               const i = choisis.indexOf(o.id);
               if (i >= 0) choisis.splice(i, 1);
               else choisis.push(o.id);
-              marquerModifie();
+              marquerModifie(false);
               rendreClassement();
             },
           },
@@ -498,7 +527,7 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
             on: {
               click: () => {
                 recette.evaluation = recette.evaluation === n ? null : n;
-                marquerModifie();
+                marquerModifie(false);
                 rendre();
               },
             },
@@ -513,8 +542,9 @@ export function monterEditeur(conteneur: HTMLElement, options: OptionsEditeur): 
   function bascule(libelle: string, valeur: boolean, maj: (v: boolean) => void): HTMLLabelElement {
     const caseACocher = el("input", { attrs: { type: "checkbox", checked: valeur } });
     caseACocher.addEventListener("change", () => {
+      // Seules bascules: favori et envie de cuisiner (classement).
       maj(caseACocher.checked);
-      marquerModifie();
+      marquerModifie(false);
     });
     return el("label", { classe: "case" }, [caseACocher, libelle]);
   }
