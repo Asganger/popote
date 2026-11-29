@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 chrono = { version = "0.4.45", features = ["serde"] }
 pdf-extract = "0.12.1"
+# Même version que celle de pdf-extract: lecture des images embarquées.
+lopdf = { version = "0.42", default-features = false }
 rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 rusqlite_migration = "2.9.0"
 scraper = "0.29.0"

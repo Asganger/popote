@@ -158,6 +158,23 @@ export function ouvrirModale(
   return { fermer, element: dialogue };
 }
 
+/**
+ * Ajoute à une modale une croix de fermeture dans l'en-tête et la fermeture
+ * par clic en dehors de la boîte (sur le fond assombri).
+ */
+export function rendreFermable(modale: Modale): void {
+  const dialogue = modale.element;
+  dialogue.querySelector(".modale-entete")?.append(
+    boutonIcone("×", "Fermer", () => modale.fermer(), "modale-fermer"),
+  );
+  dialogue.addEventListener("click", (e) => {
+    const r = dialogue.getBoundingClientRect();
+    const dehors = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    // Un clic clavier (Entrée sur un bouton) a des coordonnées nulles: ignoré.
+    if (dehors && (e.clientX !== 0 || e.clientY !== 0)) modale.fermer();
+  });
+}
+
 export function confirmer(titre: string, message: string, libelle = "Confirmer"): Promise<boolean> {
   return new Promise((resoudre) => {
     ouvrirModale(titre, [el("p", { classe: "texte-secondaire", texte: message })], [

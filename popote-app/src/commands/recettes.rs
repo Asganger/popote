@@ -15,7 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 use super::{parse_id, Resultat};
-use crate::state::AppState;
+use crate::state::{AppState, PREFIXE_PHOTO};
 
 #[tauri::command(async)]
 pub fn popote_list_recettes(
@@ -49,8 +49,8 @@ pub fn supprimer_recette(state: &AppState, id: Uuid) -> Resultat<()> {
         .ok()
         .and_then(|r| r.photo_path);
     state.storage.delete_recette(id)?;
-    if let (Some(photo), Ok(dossier)) = (photo, state.dossier_photos()) {
-        supprimer_fichier_photo(dossier, Path::new(&photo))?;
+    if let Some(photo) = photo {
+        supprimer_fichier_photo(state, &photo)?;
     }
     Ok(())
 }
@@ -62,8 +62,9 @@ const EXTENSIONS_PHOTO: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
 /// Ouvre le sélecteur de fichier natif, copie l'image choisie dans le
 /// dossier des photos (`<uuid de la recette>.<ext>`) et l'enregistre sur la
-/// recette, qui doit déjà exister. Retourne le chemin absolu de la photo;
-/// si l'utilisateur annule, le `photo_path` actuel (éventuellement `null`).
+/// recette, qui doit déjà exister. Retourne le `photo_path` enregistré
+/// (`photos/<uuid>.<ext>`, relatif au dossier de données); si l'utilisateur
+/// annule, le `photo_path` actuel (éventuellement `null`).
 #[tauri::command(async)]
 pub fn popote_choisir_photo(
     app: AppHandle,
@@ -108,23 +109,42 @@ pub fn installer_photo(state: &AppState, id: Uuid, source: &Path) -> Resultat<St
                 "Format d'image non pris en charge (JPEG, PNG ou WebP)".to_owned(),
             )
         })?;
-    let mut recette = state.storage.get_recette(id)?;
-    let dossier = state.dossier_photos()?;
-    let cible = dossier.join(format!("{id}.{extension}"));
+    let cible = state.dossier_photos()?.join(format!("{id}.{extension}"));
     // Choisir la photo déjà en place ne doit pas la copier sur elle-même.
     let meme_fichier = matches!(
         (fs::canonicalize(source), fs::canonicalize(&cible)),
         (Ok(a), Ok(b)) if a == b
     );
-    if !meme_fichier {
-        fs::copy(source, &cible)?;
+    let octets = if meme_fichier {
+        None
+    } else {
+        Some(fs::read(source)?)
+    };
+    enregistrer_photo(state, id, octets.as_deref(), &extension)
+}
+
+/// Écrit `octets` (s'il y en a) comme photo de la recette `id`
+/// (`photos/<uuid>.<extension>`) et l'enregistre sur la recette, qui doit
+/// exister. Une photo précédente d'une autre extension est supprimée.
+/// Retourne le `photo_path` enregistré.
+pub fn enregistrer_photo(
+    state: &AppState,
+    id: Uuid,
+    octets: Option<&[u8]>,
+    extension: &str,
+) -> Resultat<String> {
+    let mut recette = state.storage.get_recette(id)?;
+    let nom = format!("{id}.{extension}");
+    if let Some(octets) = octets {
+        fs::write(state.dossier_photos()?.join(&nom), octets)?;
     }
-    if let Some(ancienne) = recette.photo_path.as_deref().map(Path::new) {
-        if ancienne != cible {
-            supprimer_fichier_photo(dossier, ancienne)?;
+    let chemin = format!("{PREFIXE_PHOTO}{nom}");
+    if let Some(ancienne) = recette.photo_path.as_deref() {
+        let meme = state.fichier_photo(ancienne) == state.fichier_photo(&chemin);
+        if !meme {
+            supprimer_fichier_photo(state, ancienne)?;
         }
     }
-    let chemin = cible.to_string_lossy().into_owned();
     recette.photo_path = Some(chemin.clone());
     state.storage.save_recette(&recette)?;
     Ok(chemin)
@@ -136,18 +156,16 @@ pub fn retirer_photo(state: &AppState, id: Uuid) -> Resultat<()> {
     let Some(photo) = recette.photo_path.take() else {
         return Ok(());
     };
-    if let Ok(dossier) = state.dossier_photos() {
-        supprimer_fichier_photo(dossier, Path::new(&photo))?;
-    }
+    supprimer_fichier_photo(state, &photo)?;
     state.storage.save_recette(&recette)?;
     Ok(())
 }
 
-/// Supprime `chemin` seulement s'il est directement dans le dossier des
+/// Supprime le fichier d'une photo seulement s'il est dans le dossier des
 /// photos: un `photo_path` pointant ailleurs n'appartient pas à Popote.
-fn supprimer_fichier_photo(dossier: &Path, chemin: &Path) -> Resultat<()> {
-    if chemin.parent() == Some(dossier) && chemin.is_file() {
-        fs::remove_file(chemin)?;
+fn supprimer_fichier_photo(state: &AppState, photo_path: &str) -> Resultat<()> {
+    if let Some(fichier) = state.fichier_photo(photo_path).filter(|f| f.is_file()) {
+        fs::remove_file(fichier)?;
     }
     Ok(())
 }
@@ -292,7 +310,6 @@ mod tests {
 #[cfg(test)]
 mod tests_photos {
     use std::fs;
-    use std::path::Path;
 
     use popote_core::PopotError;
 
@@ -313,9 +330,11 @@ mod tests_photos {
 
         let png = sources.path().join("tarte.PNG");
         fs::write(&png, b"png").unwrap();
+        // Chemin enregistré relatif au dossier de données.
         let chemin = installer_photo(&state, id, &png).unwrap();
-        assert_eq!(chemin, photos.join(format!("{id}.png")).to_string_lossy());
-        assert_eq!(fs::read(&chemin).unwrap(), b"png");
+        assert_eq!(chemin, format!("photos/{id}.png"));
+        let fichier = photos.join(format!("{id}.png"));
+        assert_eq!(fs::read(&fichier).unwrap(), b"png");
         assert!(png.exists(), "l'original est copié, pas déplacé");
         assert_eq!(
             state.storage.get_recette(id).unwrap().photo_path.as_deref(),
@@ -326,15 +345,16 @@ mod tests_photos {
         let jpg = sources.path().join("tarte.jpeg");
         fs::write(&jpg, b"jpg").unwrap();
         let chemin_jpg = installer_photo(&state, id, &jpg).unwrap();
-        assert!(chemin_jpg.ends_with(&format!("{id}.jpeg")));
-        assert!(!Path::new(&chemin).exists());
+        assert_eq!(chemin_jpg, format!("photos/{id}.jpeg"));
+        assert!(!fichier.exists());
+        let fichier_jpg = photos.join(format!("{id}.jpeg"));
 
         // Choisir la photo déjà en place la conserve.
-        installer_photo(&state, id, Path::new(&chemin_jpg)).unwrap();
-        assert_eq!(fs::read(&chemin_jpg).unwrap(), b"jpg");
+        installer_photo(&state, id, &fichier_jpg).unwrap();
+        assert_eq!(fs::read(&fichier_jpg).unwrap(), b"jpg");
 
         retirer_photo(&state, id).unwrap();
-        assert!(!Path::new(&chemin_jpg).exists());
+        assert!(!fichier_jpg.exists());
         assert_eq!(state.storage.get_recette(id).unwrap().photo_path, None);
         retirer_photo(&state, id).unwrap(); // sans photo: rien à faire
     }
@@ -362,6 +382,37 @@ mod tests_photos {
     }
 
     #[test]
+    fn chemins_de_photo_acceptes() {
+        let donnees = tempfile::tempdir().unwrap();
+        let state = AppState::initialiser(donnees.path()).unwrap();
+        let photos = donnees.path().join(DOSSIER_PHOTOS);
+        assert_eq!(
+            state.fichier_photo("photos/a.jpg"),
+            Some(photos.join("a.jpg"))
+        );
+        assert_eq!(
+            state.fichier_photo("photos\\a.jpg"),
+            Some(photos.join("a.jpg"))
+        );
+        let absolu = photos.join("b.png");
+        assert_eq!(
+            state.fichier_photo(&absolu.to_string_lossy()),
+            Some(absolu.clone())
+        );
+        for refuse in [
+            "photos/../popote.db",
+            "photos/",
+            "photos/x/y.jpg",
+            "../photos/a.jpg",
+            "a.jpg",
+        ] {
+            assert_eq!(state.fichier_photo(refuse), None, "{refuse}");
+        }
+        let ailleurs = donnees.path().join("ailleurs.jpg");
+        assert_eq!(state.fichier_photo(&ailleurs.to_string_lossy()), None);
+    }
+
+    #[test]
     fn photo_hors_dossier_jamais_supprimee() {
         let donnees = tempfile::tempdir().unwrap();
         let state = AppState::initialiser(donnees.path()).unwrap();
@@ -386,8 +437,10 @@ mod tests_photos {
         let png = donnees.path().join("x.png");
         fs::write(&png, b"png").unwrap();
         let chemin = installer_photo(&state, id, &png).unwrap();
+        let fichier = state.fichier_photo(&chemin).unwrap();
+        assert!(fichier.is_file());
         supprimer_recette(&state, id).unwrap();
-        assert!(!Path::new(&chemin).exists());
+        assert!(!fichier.exists());
         assert!(state.storage.get_recette(id).is_err());
     }
 }

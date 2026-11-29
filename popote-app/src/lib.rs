@@ -34,9 +34,53 @@ fn ramener_au_premier_plan<R: tauri::Runtime>(
     }
 }
 
+/// Schéma des photos: `popote://<photo_path encodé>`, soit
+/// `http://popote.localhost/<photo_path encodé>` sous Windows (le frontend
+/// l'obtient par `convertFileSrc(photo_path, "popote")`).
+pub const SCHEMA_PHOTOS: &str = "popote";
+
+/// Sert une photo d'après son `photo_path` (relatif `photos/<fichier>` ou
+/// ancien chemin absolu), seulement si elle est dans le dossier des photos.
+/// La requête (`?v=…`, contournement du cache) est ignorée.
+fn servir_photo<R: tauri::Runtime>(
+    contexte: tauri::UriSchemeContext<'_, R>,
+    requete: tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    let photo_path =
+        commands::fichiers::decoder_pourcents(requete.uri().path().trim_start_matches('/'));
+    let fichier = contexte
+        .app_handle()
+        .try_state::<state::AppState>()
+        .and_then(|s| s.fichier_photo(&photo_path));
+    let contenu = fichier.as_deref().and_then(|f| std::fs::read(f).ok());
+    let reponse = tauri::http::Response::builder();
+    let reponse = match (contenu, fichier) {
+        (Some(octets), Some(f)) => {
+            let type_mime = match f
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("png") => "image/png",
+                Some("webp") => "image/webp",
+                _ => "image/jpeg",
+            };
+            reponse
+                .status(200)
+                .header(tauri::http::header::CONTENT_TYPE, type_mime)
+                .body(octets)
+        }
+        _ => reponse.status(404).body(Vec::new()),
+    };
+    reponse.unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
 /// Lance l'application (fenêtre principale).
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol(SCHEMA_PHOTOS, servir_photo);
     #[cfg(debug_assertions)]
     let builder = builder.on_page_load(ramener_au_premier_plan);
 

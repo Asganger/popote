@@ -102,7 +102,7 @@ fn purger_anciens() {
 }
 
 /// Décodage des `%XX` (nom de fichier encodé par `encodeURIComponent`).
-fn decoder_pourcents(texte: &str) -> String {
+pub(crate) fn decoder_pourcents(texte: &str) -> String {
     let octets = texte.as_bytes();
     let mut sortie = Vec::with_capacity(octets.len());
     let mut i = 0;

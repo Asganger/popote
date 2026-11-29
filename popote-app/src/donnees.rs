@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use popote_core::models::FiltreRecette;
 use popote_core::{CuisineStorage, PopotError, Result};
 
-use crate::state::{AppState, DOSSIER_PHOTOS, FICHIER_BASE};
+use crate::state::{AppState, DOSSIER_PHOTOS, FICHIER_BASE, PREFIXE_PHOTO};
 
 /// Nom du dossier de données, sous `%APPDATA%`.
 pub const NOM_DOSSIER: &str = "Popote";
@@ -50,15 +50,12 @@ pub fn ouvrir_etat() -> Result<AppState> {
 
 /// Comme [`ouvrir_etat`], avec des dossiers explicites (tests).
 pub fn ouvrir_etat_dans(ancien: &Path, dossier: &Path) -> Result<AppState> {
-    let migre = migrer(ancien, dossier)?;
+    migrer(ancien, dossier)?;
     let state = AppState::initialiser(dossier)?;
-    if migre {
-        reecrire_chemins_photos(
-            state.storage.as_ref(),
-            &ancien.join(DOSSIER_PHOTOS),
-            &dossier.join(DOSSIER_PHOTOS),
-        )?;
-    }
+    normaliser_chemins_photos(
+        state.storage.as_ref(),
+        &[ancien.join(DOSSIER_PHOTOS), dossier.join(DOSSIER_PHOTOS)],
+    )?;
     Ok(state)
 }
 
@@ -89,22 +86,25 @@ fn copier_dossier(source: &Path, cible: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Les photos sont enregistrées en chemin absolu: celles de l'ancien dossier
-/// pointent désormais vers leur copie.
-fn reecrire_chemins_photos(
-    storage: &dyn CuisineStorage,
-    ancien: &Path,
-    nouveau: &Path,
-) -> Result<()> {
+/// Les photos s'enregistrent en `photos/<fichier>`, relatif au dossier de
+/// données. Les versions antérieures stockaient un chemin absolu (dans
+/// l'ancien ou le nouveau dossier): il est converti à l'ouverture. Les autres
+/// chemins (photo hors de Popote) restent tels quels.
+fn normaliser_chemins_photos(storage: &dyn CuisineStorage, dossiers: &[PathBuf]) -> Result<()> {
     for resume in storage.list_recettes(&FiltreRecette::default())? {
         let Some(photo) = resume.photo_path.as_deref().map(Path::new) else {
             continue;
         };
-        let Ok(nom) = photo.strip_prefix(ancien) else {
+        let nom = dossiers
+            .iter()
+            .find(|d| photo.parent() == Some(d.as_path()))
+            .and_then(|_| photo.file_name())
+            .map(|n| n.to_string_lossy().into_owned());
+        let Some(nom) = nom else {
             continue;
         };
         let mut recette = storage.get_recette(resume.id)?;
-        recette.photo_path = Some(nouveau.join(nom).to_string_lossy().into_owned());
+        recette.photo_path = Some(format!("{PREFIXE_PHOTO}{nom}"));
         storage.save_recette(&recette)?;
     }
     Ok(())
@@ -150,7 +150,8 @@ mod tests {
         let state = ouvrir_etat_dans(&ancien, &dossier).unwrap();
         let attendu = dossier.join(DOSSIER_PHOTOS).join(format!("{id}.png"));
         let photo = state.storage.get_recette(id).unwrap().photo_path.unwrap();
-        assert_eq!(Path::new(&photo), attendu);
+        assert_eq!(photo, format!("photos/{id}.png"), "chemin relatif");
+        assert_eq!(state.fichier_photo(&photo), Some(attendu.clone()));
         assert_eq!(fs::read(&attendu).unwrap(), b"png");
         assert!(dossier.join(FICHIER_PROFIL_ACTIF).is_file());
         assert!(

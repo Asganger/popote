@@ -21,11 +21,7 @@
       }
     ],
     "security": {
-      "assetProtocol": {
-        "enable": true,
-        "scope": ["$DATA/Popote/photos/*"]
-      },
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: popote: http://popote.localhost; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {

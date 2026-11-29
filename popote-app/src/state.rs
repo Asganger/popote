@@ -18,6 +18,9 @@ pub const FICHIER_PROFIL_ACTIF: &str = "profil_actif.txt";
 pub const FICHIER_METEO: &str = "meteo.json";
 /// Sous-dossier des photos de recettes (`<uuid>.<ext>`).
 pub const DOSSIER_PHOTOS: &str = "photos";
+/// Forme enregistrée d'une photo dans `photo_path`: `photos/<uuid>.<ext>`,
+/// relative au dossier de données (indépendante de son emplacement).
+pub const PREFIXE_PHOTO: &str = "photos/";
 
 pub struct AppState {
     pub storage: Arc<dyn CuisineStorage>,
@@ -102,6 +105,21 @@ impl AppState {
             .ok_or_else(|| PopotError::Validation("Dossier des photos indisponible".to_owned()))?;
         fs::create_dir_all(dossier)?;
         Ok(dossier)
+    }
+
+    /// Fichier d'une photo d'après son `photo_path`, seulement s'il est dans
+    /// le dossier des photos: forme enregistrée `photos/<fichier>` (relative
+    /// au dossier de données), ou ancien chemin absolu vers ce dossier. Tout
+    /// autre chemin (« ../ », dossier étranger) donne `None`.
+    pub fn fichier_photo(&self, photo_path: &str) -> Option<PathBuf> {
+        let dossier = self.dossier_photos.as_deref()?;
+        let chemin = photo_path.replace('\\', "/");
+        if let Some(nom) = chemin.strip_prefix(PREFIXE_PHOTO) {
+            let valide = !nom.is_empty() && !nom.contains('/') && nom != "." && nom != "..";
+            return valide.then(|| dossier.join(nom));
+        }
+        let absolu = Path::new(photo_path);
+        (absolu.is_absolute() && absolu.parent() == Some(dossier)).then(|| absolu.to_path_buf())
     }
 
     pub fn lieu_meteo(&self) -> Result<Option<LieuMeteo>> {

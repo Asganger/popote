@@ -103,13 +103,14 @@ export const supprimerPhoto = (recetteId: Uuid): Promise<void> =>
   appeler("popote_supprimer_photo", { recetteId });
 
 /**
- * URL affichable (protocole asset) d'une photo. `version` contourne le cache
- * quand une photo est remplacée sous le même nom de fichier.
+ * URL affichable d'une photo d'après son `photo_path` (`photos/<uuid>.<ext>`,
+ * relatif au dossier de données): protocole `popote://` servi par le backend.
+ * `version` contourne le cache quand une photo est remplacée sous le même nom.
  */
 export function urlPhoto(chemin: string, version?: number): string | null {
   const tauri = window.__TAURI__;
   if (!tauri) return null;
-  const url = tauri.core.convertFileSrc(chemin);
+  const url = tauri.core.convertFileSrc(chemin, "popote");
   return version === undefined ? url : `${url}?v=${version}`;
 }
 

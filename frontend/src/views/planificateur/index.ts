@@ -53,6 +53,7 @@ import {
   recettesDuPlan,
   slotDuGabarit,
 } from "./commun.js";
+import { ouvrirApercu } from "./apercu.js";
 import { monterEditeurGabarit, monterListeGabarits, resumerGabarit } from "./gabarits.js";
 import { formaterTemperature, ouvrirFrigo, ouvrirMeteo, ouvrirVetos } from "./options.js";
 import {
@@ -593,7 +594,14 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
         propose ? el("span", { classe: "badge accent", texte: "Proposé" }) : null,
         batch ? el("span", { classe: "badge", texte: "Batch" }) : null,
       ]),
-      el("strong", { classe: "cellule-titre", texte: recette?.nom ?? "Recette supprimée" }),
+      recette
+        ? el("button", {
+            classe: "cellule-titre lien-recette",
+            texte: recette.nom,
+            attrs: { type: "button", title: "Aperçu de la recette" },
+            on: { click: () => void ouvrirApercu(id, slot.portions || null) },
+          })
+        : el("strong", { classe: "cellule-titre", texte: "Recette supprimée" }),
       recette ? el("span", { classe: "cellule-detail", texte: metaRecette(recette) }) : null,
       batch ? el("span", { classe: "cellule-detail", texte: `Cuisinée avec ${batch}` }) : null,
       el("div", { classe: "cellule-pied" }, [

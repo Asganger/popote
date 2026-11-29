@@ -3,7 +3,7 @@
 //! installée, sinon langues du profil), `Windows.Data.Pdf` pour rendre les
 //! pages de PDF, `Windows.Graphics.Imaging` pour décoder les photos (JPEG,
 //! PNG, HEIC si l'extension HEIF de Windows est présente) et produire les
-//! aperçus PNG.
+//! aperçus PNG et les photos JPEG extraites des PDF.
 //!
 //! Aucune installation n'est nécessaire. Hors Windows, les fonctions
 //! retournent une erreur explicite.
@@ -21,7 +21,9 @@ use crate::commands::Resultat;
 pub const LARGEUR_APERCU: u32 = 900;
 
 #[cfg(windows)]
-pub use windows_ocr::{apercu_image, apercu_page_pdf, nb_pages_pdf, ocr_image, ocr_page_pdf};
+pub use windows_ocr::{
+    apercu_image, apercu_page_pdf, jpeg_depuis_rvb, nb_pages_pdf, ocr_image, ocr_page_pdf,
+};
 
 #[cfg(not(windows))]
 mod indisponible {
@@ -48,6 +50,9 @@ mod indisponible {
     pub fn apercu_image(_: &Path) -> Resultat<Vec<u8>> {
         erreur()
     }
+    pub fn jpeg_depuis_rvb(_: u32, _: u32, _: &[u8], _: u32) -> Resultat<Vec<u8>> {
+        erreur()
+    }
 }
 #[cfg(not(windows))]
 pub use indisponible::*;
@@ -67,7 +72,9 @@ mod windows_ocr {
     };
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::StorageFile;
-    use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
+    use windows::Storage::Streams::{
+        DataReader, DataWriter, IRandomAccessStream, InMemoryRandomAccessStream,
+    };
     use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 
     fn erreur(contexte: &str, e: windows::core::Error) -> PopotError {
@@ -259,6 +266,53 @@ mod windows_ocr {
         decoder(&flux, LARGEUR_APERCU)
             .and_then(|image| png(&image))
             .map_err(|e| erreur(MESSAGE_IMAGE, e))
+    }
+
+    /// Encode des pixels RVB 8 bits en JPEG (encodeur de Windows), réduits
+    /// pour que le plus grand côté ne dépasse pas `cote_max`.
+    pub fn jpeg_depuis_rvb(
+        largeur: u32,
+        hauteur: u32,
+        rvb: &[u8],
+        cote_max: u32,
+    ) -> Resultat<Vec<u8>> {
+        initialiser();
+        let encoder = || -> windows::core::Result<Vec<u8>> {
+            let bgra: Vec<u8> = rvb
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|p| [p[2], p[1], p[0], 255])
+                .collect();
+            let ecrivain = DataWriter::new()?;
+            ecrivain.WriteBytes(&bgra)?;
+            let tampon = ecrivain.DetachBuffer()?;
+            let image = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(
+                &tampon,
+                BitmapPixelFormat::Bgra8,
+                largeur as i32,
+                hauteur as i32,
+                BitmapAlphaMode::Ignore,
+            )?;
+            let flux = InMemoryRandomAccessStream::new()?;
+            let encodeur =
+                BitmapEncoder::CreateAsync(BitmapEncoder::JpegEncoderId()?, &flux)?.join()?;
+            encodeur.SetSoftwareBitmap(&image)?;
+            let plus_grand = largeur.max(hauteur);
+            if plus_grand > cote_max {
+                let echelle = cote_max as f32 / plus_grand as f32;
+                let transformation = encodeur.BitmapTransform()?;
+                transformation.SetScaledWidth(((largeur as f32) * echelle).round() as u32)?;
+                transformation.SetScaledHeight(((hauteur as f32) * echelle).round() as u32)?;
+                transformation.SetInterpolationMode(BitmapInterpolationMode::Fant)?;
+            }
+            encodeur.FlushAsync()?.join()?;
+            octets(&flux.cast()?)
+        };
+        if rvb.len() < largeur as usize * hauteur as usize * 3 {
+            return Err(PopotError::Validation("pixels incomplets".to_owned()));
+        }
+        encoder().map_err(|e| erreur("encodage JPEG impossible", e))
     }
 
     const MESSAGE_IMAGE: &str =
