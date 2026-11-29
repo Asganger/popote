@@ -15,6 +15,7 @@ import type {
   LieuMeteo,
   LecturePages,
   ListeEpicerie,
+  MeteoJour,
   OptionsEpicerie,
   PlanPrep,
   PlanSemaine,
@@ -232,8 +233,8 @@ export const getLieuMeteo = (): Promise<LieuMeteo | null> => appeler("popote_get
 export const setLieuMeteo = (ville: string): Promise<LieuMeteo | null> =>
   appeler("popote_set_lieu_meteo", { ville });
 
-/** Températures max. du lundi au dimanche (vide sans lieu; null hors prévisions). */
-export const meteoSemaine = (semaine: DateIso): Promise<(number | null)[]> =>
+/** Météo du lundi au dimanche: température max. et pluie (vide sans lieu). */
+export const meteoSemaine = (semaine: DateIso): Promise<MeteoJour[]> =>
   appeler("popote_meteo_semaine", { semaine });
 
 // --- Profils ------------------------------------------------------------------

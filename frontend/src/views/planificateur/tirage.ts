@@ -38,6 +38,7 @@ export function contexteTirage(
   dejaPlanifiees: Uuid[],
   temperature: number | null,
   frigo: string[] = [],
+  pluie = false,
 ): ContexteTirage {
   return {
     slot_jour: indexJour(slot.jour),
@@ -48,6 +49,7 @@ export function contexteTirage(
     frequence_max_jours: config?.frequence_max_jours ?? null,
     recettes_deja_planifiees: dejaPlanifiees,
     temperature_c: temperature,
+    pluie,
     // Les vetos actifs en base sont ajoutés côté Rust.
     vetos_actifs: [],
     ingredients_frigo: frigo,

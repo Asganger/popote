@@ -133,6 +133,7 @@ mod tests {
             frequence_max_jours: None,
             recettes_deja_planifiees: vec![],
             temperature_c: None,
+            pluie: false,
             vetos_actifs: vec![],
             ingredients_frigo: vec![],
             top_n: 3,

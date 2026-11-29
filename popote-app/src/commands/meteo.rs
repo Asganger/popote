@@ -1,11 +1,11 @@
-//! Météo: lieu des prévisions et températures d'une semaine (Open-Meteo).
+//! Météo: lieu des prévisions et météo d'une semaine (Open-Meteo).
 
 use tauri::State;
 
 use super::{parse_date, Resultat};
 use crate::meteo::{
-    lieu_depuis_geocodage, temperatures_semaine, LieuMeteo, JOURS_PASSES, JOURS_PREVUS,
-    URL_GEOCODAGE, URL_PREVISIONS,
+    lieu_depuis_geocodage, meteo_semaine, LieuMeteo, MeteoJour, JOURS_PASSES, JOURS_PREVUS,
+    URL_GEOCODAGE, URL_PREVISIONS, VARIABLES_QUOTIDIENNES,
 };
 use crate::reseau::telecharger_json;
 use crate::state::AppState;
@@ -43,14 +43,14 @@ pub fn popote_set_lieu_meteo(
     Ok(Some(lieu))
 }
 
-/// Températures maximales prévues du lundi au dimanche de `semaine`
-/// (n'importe quelle date de la semaine). Vide sans lieu configuré; `null`
-/// pour un jour hors de l'horizon des prévisions.
+/// Météo du lundi au dimanche de `semaine` (n'importe quelle date de la
+/// semaine): température maximale prévue et pluie. Vide sans lieu configuré;
+/// température `null` (et pas de pluie) hors de l'horizon des prévisions.
 #[tauri::command(async)]
 pub fn popote_meteo_semaine(
     state: State<'_, AppState>,
     semaine: String,
-) -> Resultat<Vec<Option<f32>>> {
+) -> Resultat<Vec<MeteoJour>> {
     let Some(lieu) = state.lieu_meteo()? else {
         return Ok(Vec::new());
     };
@@ -66,13 +66,13 @@ pub fn popote_meteo_semaine(
         &[
             ("latitude", &lat),
             ("longitude", &lon),
-            ("daily", "temperature_2m_max"),
+            ("daily", VARIABLES_QUOTIDIENNES),
             ("timezone", "auto"),
             ("past_days", &passes),
             ("forecast_days", &prevus),
         ],
     )?;
-    Ok(temperatures_semaine(&reponse, lundi))
+    Ok(meteo_semaine(&reponse, lundi))
 }
 
 #[cfg(test)]
@@ -95,7 +95,7 @@ mod tests {
             &[
                 ("latitude", &lat),
                 ("longitude", &lon),
-                ("daily", "temperature_2m_max"),
+                ("daily", VARIABLES_QUOTIDIENNES),
                 ("timezone", "auto"),
                 ("past_days", "14"),
                 ("forecast_days", "16"),
@@ -107,8 +107,8 @@ mod tests {
                 chrono::Datelike::weekday(&chrono::Local::now().date_naive())
                     .num_days_from_monday(),
             ));
-        let t = temperatures_semaine(&previsions, lundi);
+        let t = meteo_semaine(&previsions, lundi);
         println!("{} → {t:?}", lieu.nom);
-        assert!(t.iter().all(Option::is_some));
+        assert!(t.iter().all(|j| j.temperature_c.is_some()));
     }
 }

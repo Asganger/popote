@@ -115,6 +115,9 @@ pub struct ContexteTirage {
     pub frequence_max_jours: Option<u32>,
     pub recettes_deja_planifiees: Vec<Uuid>, // pour le chevauchement et l'anti-répétition
     pub temperature_c: Option<f32>,
+    // Pluie prévue ce jour-là (prévisions météo): favorise le réconfort.
+    #[serde(default)]
+    pub pluie: bool,
     pub vetos_actifs: Vec<String>, // termes des vetos actifs
     // Mode « dépense le frigo »: ingrédients à écouler en priorité.
     #[serde(default)]

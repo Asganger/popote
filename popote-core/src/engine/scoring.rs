@@ -64,6 +64,8 @@ pub const SEUIL_RAPIDE_MIN: u32 = 30;
 pub const SEUIL_ELABOREE_MIN: u32 = 60;
 pub const BONUS_METEO_FROID: f32 = 0.5;
 pub const BONUS_METEO_CHAUD: f32 = 0.5;
+/// Jour de pluie prévu: s'ajoute au bonus de température.
+pub const BONUS_METEO_PLUIE: f32 = 0.3;
 pub const SEUIL_FROID_C: f32 = 5.0;
 pub const SEUIL_CHAUD_C: f32 = 25.0;
 pub const BONUS_FRAICHEUR_MAX: f32 = 1.0;
@@ -87,6 +89,8 @@ pub const TOP_N_DEFAUT: u32 = 3;
 pub const TAGS_FROID: &[&str] = &["chaud", "mijote", "soupe", "comfort"];
 /// Tags (normalisés) favorisés par temps chaud.
 pub const TAGS_CHAUD: &[&str] = &["froid", "leger", "salade", "frais"];
+/// Tags (normalisés) favorisés par temps de pluie.
+pub const TAGS_PLUIE: &[&str] = &["comfort", "mijote"];
 
 /// Ingrédients universels: exclus du chevauchement et du malus ingrédient.
 pub const INGREDIENTS_UNIVERSELS: &[&str] = &[
@@ -222,13 +226,17 @@ pub fn scorer_recette(
         _ => 0.0,
     };
 
-    // Météo.
+    // Météo: température, puis pluie (cumulable: froid et pluvieux renforce
+    // le réconfort).
     if let Some(t) = contexte.temperature_c {
         if t < SEUIL_FROID_C && a_un_tag(recette, donnees, TAGS_FROID) {
             s.bonus_meteo = BONUS_METEO_FROID;
         } else if t > SEUIL_CHAUD_C && a_un_tag(recette, donnees, TAGS_CHAUD) {
             s.bonus_meteo = BONUS_METEO_CHAUD;
         }
+    }
+    if contexte.pluie && a_un_tag(recette, donnees, TAGS_PLUIE) {
+        s.bonus_meteo += BONUS_METEO_PLUIE;
     }
 
     // Chevauchement avec le plan en cours.
@@ -526,6 +534,7 @@ mod tests {
             frequence_max_jours: None,
             recettes_deja_planifiees: vec![],
             temperature_c: None,
+            pluie: false,
             vetos_actifs: vec![],
             ingredients_frigo: vec![],
             top_n: 3,
@@ -673,6 +682,44 @@ mod tests {
         assert!(approx(score(&ragout, &a(15.0), &d).bonus_meteo, 0.0));
         assert!(approx(score(&ragout, &a(5.0), &d).bonus_meteo, 0.0));
         assert!(approx(score(&ragout, &contexte(), &d).bonus_meteo, 0.0));
+    }
+
+    #[test]
+    fn bonus_pluie_cumulable_avec_le_froid() {
+        let comfort = tag("Comfort");
+        let salade = tag("salade");
+        let tags = [comfort.clone(), salade.clone()];
+        let d = DonneesScoring::construire(&[], &HashMap::new(), &[], &tags, maintenant());
+        let mut gratin = recette("Gratin");
+        gratin.tags = vec![comfort.id];
+        let mut cesar = recette("César");
+        cesar.tags = vec![salade.id];
+
+        let pluie = |t: Option<f32>| ContexteTirage {
+            temperature_c: t,
+            pluie: true,
+            ..contexte()
+        };
+        // Pluie seule (température inconnue ou neutre).
+        assert!(approx(
+            score(&gratin, &pluie(None), &d).bonus_meteo,
+            BONUS_METEO_PLUIE
+        ));
+        assert!(approx(
+            score(&gratin, &pluie(Some(15.0)), &d).bonus_meteo,
+            BONUS_METEO_PLUIE
+        ));
+        // Froid et pluie se cumulent.
+        assert!(approx(
+            score(&gratin, &pluie(Some(-3.0)), &d).bonus_meteo,
+            BONUS_METEO_FROID + BONUS_METEO_PLUIE
+        ));
+        // Recette non concernée, ou pas de pluie.
+        assert!(approx(
+            score(&cesar, &pluie(Some(15.0)), &d).bonus_meteo,
+            0.0
+        ));
+        assert!(approx(score(&gratin, &contexte(), &d).bonus_meteo, 0.0));
     }
 
     #[test]

@@ -16,6 +16,7 @@ import type {
   GabaritSemaine,
   JourSemaine,
   LieuMeteo,
+  MeteoJour,
   MomentRepas,
   PlanSemaine,
   RecetteSummary,
@@ -170,8 +171,8 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
   // Température saisie à la main: repli quand la météo n'a pas de prévision.
   let temperature: number | null = null;
   let lieu: LieuMeteo | null = null;
-  /** Températures max. prévues, lundi → dimanche (vide sans lieu). */
-  let meteo: (number | null)[] = [];
+  /** Météo prévue, lundi → dimanche (vide sans lieu). */
+  let meteo: MeteoJour[] = [];
   let meteoIndisponible = false;
   let frigo: string[] = lireFrigo();
   let nbVetos = 0;
@@ -188,7 +189,11 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
   const viser = (jour: JourSemaine, moment: MomentRepas): SlotVise => ({ semaine, jour, moment });
 
   /** Température du jour: prévision si disponible, sinon saisie manuelle. */
-  const temperatureDu = (jour: JourSemaine): number | null => meteo[JOURS.indexOf(jour)] ?? temperature;
+  const temperatureDu = (jour: JourSemaine): number | null =>
+    meteo[JOURS.indexOf(jour)]?.temperature_c ?? temperature;
+
+  /** Pluie prévue ce jour-là (jamais en saisie manuelle). */
+  const pluieDu = (jour: JourSemaine): boolean => meteo[JOURS.indexOf(jour)]?.pluie ?? false;
 
   /** Contexte de tirage d'un slot avec les options courantes (météo, frigo). */
   const contexte = (slot: { jour: JourSemaine; moment: MomentRepas }, deja: Uuid[]): ContexteTirage =>
@@ -199,6 +204,7 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
       deja,
       temperatureDu(slot.jour),
       frigo,
+      pluieDu(slot.jour),
     );
 
   /** Slot de référence si ce slot est cuisiné en batch avec un autre. */
@@ -629,14 +635,20 @@ function monterSemaine(conteneur: HTMLElement, options: OptionsSemaine): void {
         el("span", { classe: "grille-coin" }),
         ...JOURS.map((jour) => {
           const date = dateDuSlot(semaine, jour);
+          const prevision = meteo[JOURS.indexOf(jour)];
+          const t = prevision?.temperature_c ?? null;
           return el("div", { classe: `grille-jour${dateIso(date) === aujourdhui ? " aujourdhui" : ""}` }, [
             el("span", { texte: NOM_JOUR[jour] }),
             el("small", { texte: formaterJourCourt(date) }),
-            typeof meteo[JOURS.indexOf(jour)] === "number"
+            t !== null
               ? el("small", {
                   classe: "temperature-jour",
-                  texte: formaterTemperature(meteo[JOURS.indexOf(jour)] ?? 0),
-                  attrs: { title: "Température maximale prévue" },
+                  texte: `${formaterTemperature(t)}${prevision?.pluie ? " · 🌧" : ""}`,
+                  attrs: {
+                    title: prevision?.pluie
+                      ? "Température maximale prévue · pluie prévue (favorise les plats réconfortants)"
+                      : "Température maximale prévue",
+                  },
                 })
               : null,
           ]);

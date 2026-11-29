@@ -203,6 +203,8 @@ export interface ContexteTirage {
   frequence_max_jours: number | null;
   recettes_deja_planifiees: Uuid[];
   temperature_c: number | null;
+  /** Pluie prévue ce jour-là (bonus aux recettes « comfort » et « mijoté »). */
+  pluie: boolean;
   vetos_actifs: string[];
   ingredients_frigo: string[];
   top_n: number;
@@ -277,6 +279,13 @@ export interface LieuMeteo {
   nom: string;
   latitude: number;
   longitude: number;
+}
+
+/** Météo d'un jour (popote-app/src/meteo.rs). */
+export interface MeteoJour {
+  /** Température maximale prévue; `null` hors de l'horizon des prévisions. */
+  temperature_c: number | null;
+  pluie: boolean;
 }
 
 // --- import de fichier (popote-app) ---------------------------------------------

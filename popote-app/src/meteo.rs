@@ -50,29 +50,70 @@ pub fn lieu_depuis_geocodage(reponse: &Value) -> Option<LieuMeteo> {
     })
 }
 
-/// Températures maximales des 7 jours à partir de `lundi` (lundi → dimanche);
-/// `None` pour un jour hors de la fenêtre de la réponse.
-pub fn temperatures_semaine(reponse: &Value, lundi: NaiveDate) -> Vec<Option<f32>> {
+/// Variables quotidiennes demandées à Open-Meteo.
+pub const VARIABLES_QUOTIDIENNES: &str = "temperature_2m_max,precipitation_sum,weather_code";
+
+/// Précipitations minimales (mm) pour qu'un code de pluie compte: écarte la
+/// bruine passagère.
+pub const PLUIE_MIN_MM: f64 = 1.0;
+/// Sans code météo, précipitations à partir desquelles on retient la pluie.
+pub const PLUIE_SANS_CODE_MM: f64 = 2.0;
+
+/// Météo d'un jour pour le tirage.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MeteoJour {
+    /// Température maximale prévue; `None` hors de l'horizon.
+    pub temperature_c: Option<f32>,
+    /// Pluie prévue (bruine, pluie, averses ou orage).
+    pub pluie: bool,
+}
+
+/// Codes WMO de bruine, pluie (verglaçante comprise), averses de pluie et
+/// orages. La neige (71-77, 85-86) n'en fait pas partie.
+fn code_pluie(code: i64) -> bool {
+    matches!(code, 51..=57 | 61..=67 | 80..=82 | 95..=99)
+}
+
+/// Pluie d'un jour: code de pluie avec au moins `PLUIE_MIN_MM` (ou cumul
+/// inconnu); sans code, cumul d'au moins `PLUIE_SANS_CODE_MM`.
+fn est_pluvieux(code: Option<i64>, precipitations: Option<f64>) -> bool {
+    match code {
+        Some(c) => code_pluie(c) && precipitations.is_none_or(|mm| mm >= PLUIE_MIN_MM),
+        None => precipitations.is_some_and(|mm| mm >= PLUIE_SANS_CODE_MM),
+    }
+}
+
+/// Météo des 7 jours à partir de `lundi` (lundi → dimanche). Un jour hors de
+/// la fenêtre de la réponse n'a ni température ni pluie.
+pub fn meteo_semaine(reponse: &Value, lundi: NaiveDate) -> Vec<MeteoJour> {
     let quotidien = reponse.get("daily");
-    let dates = quotidien
-        .and_then(|d| d.get("time"))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let maximums = quotidien
-        .and_then(|d| d.get("temperature_2m_max"))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let serie = |cle: &str| {
+        quotidien
+            .and_then(|d| d.get(cle))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (dates, maximums) = (serie("time"), serie("temperature_2m_max"));
+    let (cumuls, codes) = (serie("precipitation_sum"), serie("weather_code"));
     lundi
         .iter_days()
         .take(7)
         .map(|jour| {
             let cle = jour.format("%Y-%m-%d").to_string();
-            let i = dates
-                .iter()
-                .position(|d| d.as_str() == Some(cle.as_str()))?;
-            maximums.get(i)?.as_f64().map(|t| t as f32)
+            let Some(i) = dates.iter().position(|d| d.as_str() == Some(cle.as_str())) else {
+                return MeteoJour {
+                    temperature_c: None,
+                    pluie: false,
+                };
+            };
+            MeteoJour {
+                temperature_c: maximums.get(i).and_then(Value::as_f64).map(|t| t as f32),
+                pluie: est_pluvieux(
+                    codes.get(i).and_then(Value::as_i64),
+                    cumuls.get(i).and_then(Value::as_f64),
+                ),
+            }
         })
         .collect()
 }
@@ -111,10 +152,35 @@ mod tests {
             "temperature_2m_max": [1.5, -2.25, null, 4.0]
         }});
         let lundi = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let temperatures = |r: &Value| -> Vec<Option<f32>> {
+            meteo_semaine(r, lundi)
+                .iter()
+                .map(|j| j.temperature_c)
+                .collect()
+        };
         assert_eq!(
-            temperatures_semaine(&r, lundi),
+            temperatures(&r),
             [Some(-2.25), None, Some(4.0), None, None, None, None]
         );
-        assert_eq!(temperatures_semaine(&json!({}), lundi), [None; 7]);
+        assert_eq!(temperatures(&json!({})), [None; 7]);
+        assert!(meteo_semaine(&r, lundi).iter().all(|j| !j.pluie));
+    }
+
+    #[test]
+    fn pluie_par_code_wmo_et_cumul() {
+        let r = json!({"daily": {
+            "time": ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03",
+                     "2026-12-04", "2026-12-05", "2026-12-06"],
+            "temperature_2m_max": [8.0, 9.0, -4.0, 12.0, 10.0, 7.0, 6.0],
+            // pluie, bruine trop faible, neige, orage, sans code, sans code, dégagé
+            "precipitation_sum": [6.2, 0.3, 8.0, 12.0, 3.5, 0.8, 0.0],
+            "weather_code": [63, 51, 73, 95, null, null, 0]
+        }});
+        let lundi = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let pluie: Vec<bool> = meteo_semaine(&r, lundi).iter().map(|j| j.pluie).collect();
+        assert_eq!(pluie, [true, false, false, true, true, false, false]);
+        // Code de pluie sans cumul connu: retenu.
+        assert!(est_pluvieux(Some(61), None));
+        assert!(!est_pluvieux(None, None));
     }
 }
