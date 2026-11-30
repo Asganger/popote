@@ -62,5 +62,9 @@ ignorés par défaut), clippy sans avertissement, `tsc` sans erreur.
 2. Combler les lacunes JSON-LD de l'import web.
 3. Import depuis YouTube ([ADR 0022](docs/adr/0022-import-url-youtube.md),
    proposée).
+4. Ingrédient surgelable par recette: colonne booléenne
+   `peut_etre_surgele` sur les ingrédients de recette; le moteur ignore ces
+   ingrédients pour l'optimisation des frais orphelins
+   (`minimiser_frais`); case à cocher dans l'éditeur.
 
 Hors périmètre V1: voir [ADR 0021](docs/adr/0021-perimetre-v1.md).
