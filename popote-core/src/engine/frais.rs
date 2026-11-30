@@ -281,6 +281,11 @@ mod tests {
             frais("Chèvre frais", Some("g")).as_deref(),
             Some("chevre frai")
         );
+        // « de » est un mot vide: « fromage chevre frai » contient la suite.
+        assert_eq!(
+            frais("Fromage de chèvre frais", None).as_deref(),
+            Some("chevre frai")
+        );
         // Conserve, surgelé, sec, poudre: pas frais.
         assert_eq!(frais("Tomates en dés", Some("boîte")), None);
         assert_eq!(frais("Tomates broyées en conserve", None), None);
