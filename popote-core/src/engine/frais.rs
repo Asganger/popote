@@ -105,6 +105,7 @@ const ALIMENTS_FRAIS: &[&str] = &[
     "yogourt",
     "yaourt",
     "fromage frais",
+    "chevre frais",
     "fromage cottage",
     "ricotta",
     "feta",
@@ -271,6 +272,15 @@ mod tests {
             Some("patate douce")
         );
         assert_eq!(frais("Fresh parsley", None).as_deref(), Some("parsley"));
+        assert_eq!(
+            frais("Mozzarella fraîche", Some("g")).as_deref(),
+            Some("mozzarella")
+        );
+        // Clé normalisée au singulier, comme « fromage frai ».
+        assert_eq!(
+            frais("Chèvre frais", Some("g")).as_deref(),
+            Some("chevre frai")
+        );
         // Conserve, surgelé, sec, poudre: pas frais.
         assert_eq!(frais("Tomates en dés", Some("boîte")), None);
         assert_eq!(frais("Tomates broyées en conserve", None), None);
