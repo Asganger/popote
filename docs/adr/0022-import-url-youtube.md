@@ -1,7 +1,6 @@
 # ADR 0022 — Import depuis une vidéo YouTube
 
-Statut: proposée (2026-11-29). Exploration dans
-[`docs/import-url-exploration.md`](../import-url-exploration.md); aucun code.
+Statut: proposée (2026-11-29), après exploration; aucun code.
 
 ## Contexte
 

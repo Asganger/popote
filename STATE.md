@@ -52,7 +52,7 @@ ignorés par défaut), clippy sans avertissement, `tsc` sans erreur.
   quantité.
 - Lacunes JSON-LD: `@type` en IRI, `mainEntity`, nom des `HowToSection`,
   JSON mal formé, ancienne propriété `ingredients`, jeu de caractères autre
-  qu'UTF-8 (voir [`docs/import-url-exploration.md`](docs/import-url-exploration.md)).
+  qu'UTF-8.
 - `ureq` 2.x: migration vers 3.x à planifier.
 
 ## Prochaines étapes envisagées
