@@ -56,7 +56,7 @@
   "plugins": {
     "updater": {
       "endpoints": ["https://github.com/Asganger/popote/releases/latest/download/latest.json"],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3NEY3MEExQTk3RThBODIKUldTQ2luNnBvWEJQTnp6QnozUUJPUjRyU3dWMnJPdHRIZ1YrVTBocENaOGhHb1ZRZi84OVZiTlEK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcxQUNDMUNCOUE2RkNGOTEKUldTUnoyK2F5OEdzY1RNVmNBOE1JNWRKL29UeFRnWmFFbnV2VElOWGZ3RXVJb1Y3MVk0VFhGN08K",
       "windows": {
         "installMode": "passive"
       }
